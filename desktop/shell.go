@@ -45,6 +45,7 @@ type shell struct {
 	mu       sync.Mutex
 	wins     map[string]*entry
 	order    []string
+	held     []winState // saved windows a widget-only start didn't open
 	quitting bool
 	noSave   bool // the saved list couldn't be read; don't overwrite it
 	save     *time.Timer
@@ -245,6 +246,7 @@ func (s *shell) saveNow() {
 			list = append(list, e.st)
 		}
 	}
+	list = append(list, s.held...)
 	skip := s.noSave
 	s.mu.Unlock()
 	if skip {
@@ -301,8 +303,9 @@ func (s *shell) savedWindows() ([]winState, error) {
 
 // restore reopens the saved windows, or a dashboard and the side widget on
 // first run. If the list can't be read it opens the defaults but won't save
-// over the list this session.
-func (s *shell) restore() {
+// over the list this session. With widget set it opens only the side widget
+// and holds the rest for focusDashboard.
+func (s *shell) restore(widget bool) {
 	list, err := s.savedWindows()
 	for i := 0; err != nil && i < 3; i++ {
 		time.Sleep(500 * time.Millisecond)
@@ -313,6 +316,14 @@ func (s *shell) restore() {
 		s.mu.Lock()
 		s.noSave = true
 		s.mu.Unlock()
+	}
+	if widget {
+		side, held := widgetOnly(list)
+		s.mu.Lock()
+		s.held = held
+		s.mu.Unlock()
+		s.open(side)
+		return
 	}
 	if len(list) == 0 {
 		s.open(winState{Kind: "dashboard"})
@@ -325,6 +336,7 @@ func (s *shell) restore() {
 }
 
 // focusDashboard shows the first dashboard window, opening one if needed.
+// After a widget-only start that means the windows it held back.
 func (s *shell) focusDashboard() {
 	s.mu.Lock()
 	var w *application.WebviewWindow
@@ -334,9 +346,20 @@ func (s *shell) focusDashboard() {
 			break
 		}
 	}
+	var held []winState
+	if w == nil {
+		held, s.held = s.held, nil
+	}
 	s.mu.Unlock()
 	if w == nil {
-		s.open(winState{Kind: "dashboard"})
+		opened := false
+		for _, st := range held {
+			s.open(st)
+			opened = opened || st.Kind == "dashboard"
+		}
+		if !opened {
+			s.open(winState{Kind: "dashboard"})
+		}
 		return
 	}
 	w.Show()

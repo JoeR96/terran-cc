@@ -45,19 +45,24 @@ try {
 }
 Write-Host "Installed tcc, tccw, tccd and tcc-desktop to $bin"
 
-# Start Menu shortcut, and start the app when you sign in.
+# Start Menu shortcuts for the app and for just the side widget, and start
+# the widget when you sign in.
 $shell = New-Object -ComObject WScript.Shell
 $programs = [Environment]::GetFolderPath('Programs')
 $startup = [Environment]::GetFolderPath('Startup')
-foreach ($dir in @($programs, $startup)) {
-    $lnk = $shell.CreateShortcut((Join-Path $dir 'Terran CC.lnk'))
+foreach ($s in @(
+        @{ Path = Join-Path $programs 'Terran CC.lnk'; Args = ''; Text = 'Terran CC command centre' },
+        @{ Path = Join-Path $programs 'Terran CC Widget.lnk'; Args = '--widget'; Text = 'Terran CC side widget' },
+        @{ Path = Join-Path $startup 'Terran CC.lnk'; Args = '--widget'; Text = 'Terran CC side widget' })) {
+    $lnk = $shell.CreateShortcut($s.Path)
     $lnk.TargetPath = Join-Path $bin 'tcc-desktop.exe'
+    $lnk.Arguments = $s.Args
     $lnk.WorkingDirectory = $bin
-    $lnk.Description = 'Terran CC command centre'
+    $lnk.Description = $s.Text
     $lnk.IconLocation = (Join-Path $bin 'tcc-desktop.exe') + ',0'
     $lnk.Save()
 }
-Write-Host 'Added Terran CC to the Start Menu and to sign-in startup'
+Write-Host 'Added Terran CC and Terran CC Widget to the Start Menu, and the widget to sign-in startup'
 if (-not (($env:PATH -split ';') -contains $bin)) {
     Write-Warning "$bin is not on your PATH. Add it so 'tcc' works from any terminal."
 }

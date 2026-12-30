@@ -1,6 +1,7 @@
 // Command tcc-desktop is the Terran CC desktop app: dashboards, the side
 // widget, pop-out widgets and a tray icon. It holds no data of its own; every
-// window talks to tccd, which it starts if needed.
+// window talks to tccd, which it starts if needed. --widget opens just the
+// side widget.
 package main
 
 import (
@@ -85,7 +86,11 @@ func main() {
 		Windows: application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "dev.terran-cc.desktop",
-			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+			OnSecondInstanceLaunch: func(d application.SecondInstanceData) {
+				if wantsWidget(d.Args) {
+					go s.open(winState{Kind: "side"})
+					return
+				}
 				s.focusDashboard()
 			},
 		},
@@ -111,7 +116,7 @@ func main() {
 	tray.OnClick(func() { go s.focusDashboard() }) // off the main thread
 
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
-		go s.restore() // it may wait for tccd; keep the main thread free
+		go s.restore(wantsWidget(os.Args[1:])) // it may wait for tccd; keep the main thread free
 		go s.watch(tray, notifier)
 	})
 
