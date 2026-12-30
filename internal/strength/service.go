@@ -72,7 +72,7 @@ type cached struct {
 }
 
 const (
-	opInc = "inc" // POST .../increment, sent at most once
+	opInc = "inc" // POST .../increment, one tap; its ID goes along as the Idempotency-Key
 	opSet = "set" // PUT .../logs/{date}, safe to repeat
 )
 
@@ -203,7 +203,8 @@ type Service struct {
 	dropAt      time.Time
 	failures    int
 	lastAttempt time.Time
-	epoch       int // bumps on connect and disconnect; stale rounds are ignored
+	lastStamp   time.Time // the time given to the newest write
+	epoch       int       // bumps on connect and disconnect; stale rounds are ignored
 	waiters     map[string]chan struct{}
 	settled     []chan struct{} // writes sent; their Log answers after the re-read
 
@@ -268,9 +269,6 @@ func New(o Options) (*Service, error) {
 	if err := load(keyQueue, &s.queue); err != nil {
 		return nil, err
 	}
-	// An increment still queued when tccd stopped may already have been
-	// sent, so after a restart it is replayed as a set like the rest.
-	s.queueAsSetsLocked()
 	if err := load(keyIDs, &s.ids); err != nil {
 		return nil, err
 	}
@@ -555,6 +553,18 @@ func (s *Service) change(fn func()) {
 
 // --- writing ---
 
+// stampLocked is the time for a new write, at least a millisecond after the
+// last one: 99-Strength takes two writes with the same stamp (sent in whole
+// milliseconds) for one write delivered twice.
+func (s *Service) stampLocked() time.Time {
+	at := s.now().Truncate(time.Millisecond)
+	if !at.After(s.lastStamp) {
+		at = s.lastStamp.Add(time.Millisecond)
+	}
+	s.lastStamp = at
+	return at
+}
+
 func newID() string {
 	b := make([]byte, 8)
 	rand.Read(b)
@@ -583,15 +593,18 @@ func (s *Service) Log(ctx context.Context, ref string, lop core.LogOp) (model.Ha
 	date := s.today()
 	cur, _, _, _ := s.overlay(h, date)
 	live := !s.offline && !s.cfg.NeedsToken
-	p, err := plan(h, cur, lop, live)
+	p, err := plan(h, cur, lop)
 	if err != nil {
 		s.mu.Unlock()
 		return model.HabitDay{}, err
 	}
 	var done chan struct{}
 	if !p.noop {
-		o := op{ID: newID(), HabitID: h.ID, Name: h.Name, Date: date, Kind: p.kind, Delta: p.delta, Step: p.step, Value: p.value, Weight: p.weight, At: s.now()}
-		s.queue = append(s.queue, o)
+		var o op
+		for range max(1, p.taps) { // 99-Strength takes one tap at a time
+			o = op{ID: newID(), HabitID: h.ID, Name: h.Name, Date: date, Kind: p.kind, Delta: p.delta, Step: p.step, Value: p.value, Weight: p.weight, At: s.stampLocked()}
+			s.queue = append(s.queue, o)
+		}
 		s.save(keyQueue, s.queue)
 		if live && s.logWait > 0 {
 			done = make(chan struct{})
@@ -785,7 +798,7 @@ func (s *Service) round(ctx context.Context) {
 // send performs one queued write and returns the value 99-Strength stored.
 func (s *Service) send(ctx context.Context, r *remote, o op) (float64, error) {
 	if o.Kind == opInc {
-		l, err := r.increment(ctx, o.HabitID, o.Date, o.Delta, o.At)
+		l, err := r.increment(ctx, o.HabitID, o.Date, o.Delta, o.At, o.ID)
 		return l.Value, err
 	}
 	if o.Weight {
@@ -873,7 +886,6 @@ func (s *Service) wentOffline(epoch int, err error) (first bool) {
 		}
 		if len(s.queue) > 0 {
 			s.queue[0].Attempts++
-			s.queueAsSetsLocked()
 			s.save(keyQueue, s.queue)
 		}
 		s.releaseLocked()
@@ -891,48 +903,10 @@ func (s *Service) needToken(epoch int, why string) {
 		s.cfg.NeedsToken = true
 		s.lastErr = why
 		s.save(keyConfig, s.cfg)
-		s.queueAsSetsLocked()
 		s.save(keyQueue, s.queue)
 		s.releaseLocked()
 		s.restartLiveLocked()
 	})
-}
-
-// queueAsSetsLocked turns every queued increment into "set to the value it
-// was meant to reach". That value is worked out now, from the last value
-// 99-Strength confirmed and the writes queued before it, so it is exactly
-// what the widget is showing.
-func (s *Service) queueAsSetsLocked() {
-	running := map[string]float64{} // habit and date -> value after the writes so far
-	for i := range s.queue {
-		o := &s.queue[i]
-		key := o.HabitID + "|" + o.Date
-		if o.Kind == opInc {
-			base, ok := running[key]
-			if !ok {
-				base, ok = s.confirmedLocked(o.HabitID, o.Date)
-			}
-			if ok {
-				o.Value = max(0, base+o.change())
-			}
-			o.Kind, o.Delta = opSet, 0
-		}
-		running[key] = o.Value
-	}
-}
-
-// confirmedLocked is the last value 99-Strength reported for a habit on a
-// date, when the cache holds that date.
-func (s *Service) confirmedLocked(habitID, date string) (float64, bool) {
-	if s.cache == nil || s.cache.Today.Date != date {
-		return 0, false
-	}
-	for _, h := range s.cache.Today.Habits {
-		if h.ID == habitID {
-			return h.Value, true
-		}
-	}
-	return 0, false
 }
 
 // releaseLocked lets every waiting Log answer now with its pending value.

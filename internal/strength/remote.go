@@ -133,6 +133,11 @@ func (r *remote) get(ctx context.Context, path, etag string, out any) (string, e
 }
 
 func (r *remote) call(ctx context.Context, method, path, etag string, body, out any) (string, error) {
+	return r.send(ctx, method, path, map[string]string{"If-None-Match": etag}, body, out)
+}
+
+// send makes one request; headers with an empty value are left out.
+func (r *remote) send(ctx context.Context, method, path string, headers map[string]string, body, out any) (string, error) {
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -150,8 +155,10 @@ func (r *remote) call(ctx context.Context, method, path, etag string, body, out 
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if etag != "" {
-		req.Header.Set("If-None-Match", etag)
+	for k, v := range headers {
+		if v != "" {
+			req.Header.Set(k, v)
+		}
 	}
 	resp, err := r.http.Do(req)
 	if err != nil {
@@ -165,7 +172,7 @@ func (r *remote) call(ctx context.Context, method, path, etag string, body, out 
 	tag := resp.Header.Get("ETag")
 	if resp.StatusCode == http.StatusNotModified {
 		if tag == "" {
-			tag = etag
+			tag = headers["If-None-Match"]
 		}
 		return tag, errNotModified
 	}
@@ -223,11 +230,13 @@ func (r *remote) syncVersion(ctx context.Context, etag string) (SyncVersion, str
 // stamp formats a client timestamp the way the phone app does (ISO, UTC, ms).
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
 
-// increment is the +1 / -1 tap. It is not idempotent: never send it twice.
-func (r *remote) increment(ctx context.Context, habitID, date string, delta int, at time.Time) (RemoteLog, error) {
+// increment is the +1 / -1 tap. key goes along as the Idempotency-Key, so
+// 99-Strength counts a tap sent again (its answer was lost) only once.
+func (r *remote) increment(ctx context.Context, habitID, date string, delta int, at time.Time, key string) (RemoteLog, error) {
 	var l RemoteLog
 	body := map[string]any{"delta": delta, "clientTimestamp": stamp(at)}
-	return l, r.do(ctx, "POST", "/habits/"+url.PathEscape(habitID)+"/logs/"+url.PathEscape(date)+"/increment", body, &l)
+	_, err := r.send(ctx, "POST", "/habits/"+url.PathEscape(habitID)+"/logs/"+url.PathEscape(date)+"/increment", map[string]string{"Idempotency-Key": key}, body, &l)
+	return l, err
 }
 
 // setLog sets a day's value. Last write wins on clientTimestamp, so sending

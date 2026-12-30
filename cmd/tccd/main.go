@@ -134,7 +134,7 @@ func run() (err error) {
 	go remote.Run(ctx)
 	go remote.Live(ctx) // 99-Strength's change stream, or version polling
 
-	go api.RunTicker(ctx, tm, bus)
+	go api.RunTicker(ctx, tm, bus, func() { go api.LogFocusSession(ctx, svc, remote) })
 	go func() {
 		<-ctx.Done()
 		shut, cancel := context.WithTimeout(context.Background(), 3*time.Second)

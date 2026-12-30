@@ -2,12 +2,16 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"time"
 
 	"terrancc/internal/core"
 	"terrancc/internal/model"
+	"terrancc/internal/store"
+	"terrancc/internal/strength"
 )
 
 // errRemoteHabits answers attempts to add or edit a habit while 99-Strength
@@ -125,4 +129,25 @@ func (s *server) habitRoutes(mux *http.ServeMux) {
 		day.Source = model.SourceLocal
 		writeJSON(w, 200, day)
 	})
+}
+
+// FocusHabit is the habit a finished pomodoro focus session adds one to,
+// when there is a habit with that name.
+const FocusHabit = "Focus sessions"
+
+// LogFocusSession adds one to the focus habit, in 99-Strength when it is
+// connected and locally otherwise. Without such a habit it does nothing.
+func LogFocusSession(ctx context.Context, svc *core.Service, remote *strength.Service) {
+	var err error
+	if remote != nil && remote.Connected() {
+		_, err = remote.Log(ctx, FocusHabit, core.LogOp{})
+	} else {
+		var h model.Habit
+		if h, err = svc.FindHabit(ctx, FocusHabit); err == nil {
+			_, err = svc.LogHabit(ctx, h.ID, core.LogOp{})
+		}
+	}
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		log.Printf("counting a focus session: %v", err)
+	}
 }

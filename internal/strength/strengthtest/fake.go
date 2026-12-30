@@ -51,6 +51,7 @@ type Fake struct {
 	token   string
 	habits  []Habit
 	logs    map[string]map[string]*logged // date -> habit id -> log
+	keys    map[string]bool               // Idempotency-Keys already used
 	weights map[string]float64            // date -> kg
 	reqs    []Request
 	down    int // answer this status instead of working (0 = work)
@@ -78,7 +79,7 @@ func SeedHabits() []Habit {
 // New is a fake that accepts token and has the seed habits with nothing logged.
 func New(token string) *Fake {
 	return &Fake{
-		token: token, habits: SeedHabits(), logs: map[string]map[string]*logged{}, weights: map[string]float64{},
+		token: token, habits: SeedHabits(), logs: map[string]map[string]*logged{}, keys: map[string]bool{}, weights: map[string]float64{},
 		streak: 12, Email: "joe@example.com", Now: time.Now,
 	}
 }
@@ -383,7 +384,9 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request, body []byte) (lost 
 		day := f.day(parts[3])
 		l := day[h.ID]
 		at := req.ClientTimestamp.UTC()
+		key := r.Header.Get("Idempotency-Key")
 		switch {
+		case key != "" && f.keys[key]: // delivered before: nothing changes
 		case l == nil: // the real handler starts at 1 or 0 whatever the delta
 			l = &logged{0, at}
 			if *req.Delta > 0 {
@@ -409,6 +412,9 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request, body []byte) (lost 
 				}
 				l.value = max(0, l.value+float64(*req.Delta)*step)
 			}
+		}
+		if key != "" {
+			f.keys[key] = true
 		}
 		f.changedLocked("habits")
 		if loseIt() {

@@ -25,7 +25,7 @@ import (
 )
 
 // Version is a var so tests can build an "older" tccd with -ldflags -X.
-var Version = "0.15.0"
+var Version = "0.16.0"
 
 // TimerConfigKey is the settings key the timer config is persisted under.
 const TimerConfigKey = "timer.config"
@@ -127,8 +127,10 @@ func queryTokenPath(p string) bool {
 }
 
 // RunTicker advances the timer every second, publishing timer.tick while it
-// runs and timer.phase when a phase ends. It returns when ctx is done.
-func RunTicker(ctx context.Context, t *timer.Timer, bus *events.Bus) {
+// runs and timer.phase when a phase ends. onFocus is called when a pomodoro
+// focus session runs to its end; skipped, stopped and one-off countdowns do
+// not count. It returns when ctx is done.
+func RunTicker(ctx context.Context, t *timer.Timer, bus *events.Bus, onFocus func()) {
 	tk := time.NewTicker(time.Second)
 	defer tk.Stop()
 	for {
@@ -139,11 +141,20 @@ func RunTicker(ctx context.Context, t *timer.Timer, bus *events.Bus) {
 			snap, ended := t.Advance()
 			if ended {
 				bus.Publish(events.Event{Type: "timer.phase", Data: snap})
+				if focusEnded(snap) {
+					onFocus()
+				}
 			} else if snap.State == timer.Running {
 				bus.Publish(events.Event{Type: "timer.tick", Data: snap})
 			}
 		}
 	}
+}
+
+// focusEnded reports whether the phase that just ended was a focus session:
+// only that is followed by a break (a countdown goes back to idle focus).
+func focusEnded(after timer.Snapshot) bool {
+	return after.Phase == timer.ShortBreak || after.Phase == timer.LongBreak
 }
 
 // --- helpers ---
