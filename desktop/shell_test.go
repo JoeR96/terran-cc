@@ -38,3 +38,16 @@ func TestSavedWindowsDistinguishesErrorFromEmpty(t *testing.T) {
 		t.Error("unreachable tccd should be an error")
 	}
 }
+
+// Windows only stay above the others once they have been pinned.
+func TestNotOnTopByDefault(t *testing.T) {
+	yes, no := true, false
+	for _, kind := range []string{"dashboard", "widget", "side"} {
+		if (winState{Kind: kind}).onTop() {
+			t.Errorf("a new %s is on top", kind)
+		}
+		if !(winState{Kind: kind, OnTop: &yes}).onTop() || (winState{Kind: kind, OnTop: &no}).onTop() {
+			t.Errorf("%s ignores its pin", kind)
+		}
+	}
+}

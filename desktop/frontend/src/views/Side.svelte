@@ -1,8 +1,9 @@
 <script>
   import { db } from '../lib/store.svelte.js'
   import { shell, conn } from '../lib/api.js'
-  import { dayLabel, mmss } from '../lib/format.js'
+  import { dayLabel } from '../lib/format.js'
   import Timer from '../components/Timer.svelte'
+  import Tank from '../components/Tank.svelte'
   import Habits from '../components/Habits.svelte'
   import TodoTree from '../components/TodoTree.svelte'
   import Goals from '../components/Goals.svelte'
@@ -33,10 +34,12 @@
   const wide = $derived(width >= WIDE)
   const wider = $derived(width >= WIDER)
 
-  // A lock-in countdown takes over the widget until it ends or is clicked.
+  // A pomodoro or a lock-in countdown takes over the widget as a tank that
+  // drains, until it ends or is clicked. A plain countdown doesn't.
   let dismissed = $state(false)
   const t = $derived(db.timer)
-  const locking = $derived(!!t?.label && t.state !== 'idle')
+  const locking = $derived(!!t && t.state !== 'idle' && (!!t.label || t.countdown === false))
+  const onfull = $derived(locking ? () => (dismissed = false) : null)
   $effect(() => {
     if (!locking) dismissed = false
   })
@@ -242,30 +245,26 @@
   {/if}
 
   {#if locking && !dismissed && page === 'hud'}
-    <button class="lock" title="Click to show the whole widget" onclick={() => (dismissed = true)}>
-      <span class="time" class:paused={t.state === 'paused'}>{mmss(t.remaining_s)}</span>
-      <span class="task">{t.label}</span>
-      <span class="bar"><i style="width:{t.total_s ? (100 * (t.total_s - t.remaining_s)) / t.total_s : 0}%"></i></span>
-    </button>
+    <Tank {t} onclick={() => (dismissed = true)} />
   {:else if page === 'notes'}
     <div class="vaultpage"><Vault /></div>
   {:else if wider}
     <div class="body wide">
       <div class="sec band">
-        <div class="bandtimer"><Timer /></div>
+        <div class="bandtimer"><Timer {onfull} /></div>
         <div class="bandhabits"><Habits wide title={false} /></div>
       </div>
       <Dock {layout} panel={dockPanel} onchange={setLayout} />
     </div>
   {:else if wide}
     <div class="body wide">
-      <div class="sec"><Timer /></div>
+      <div class="sec"><Timer {onfull} /></div>
       <div class="sec"><Habits wide /></div>
       <Dock {layout} panel={dockPanel} onchange={setLayout} />
     </div>
   {:else}
     <div class="body">
-      <div class="sec"><Timer compact /></div>
+      <div class="sec"><Timer compact {onfull} /></div>
       <div class="sec"><Habits /></div>
       {#if db.training}<div class="sec"><Training /></div>{/if}
       <div class="sec"><TodoTree onopen={openItem} /></div>
@@ -315,11 +314,4 @@
   .tabs { display: flex; gap: 2px; margin-bottom: 6px; flex: none; }
   .tabs button { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; font-weight: 600; padding: 1px 6px; }
   .tabs button.on { color: var(--text); background: var(--btn); }
-  .lock { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: var(--panel); border-radius: 0; padding: 16px; }
-  .lock:hover { background: var(--panel); }
-  .lock .time { font-size: clamp(40px, 16vw, 140px); font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1; }
-  .lock .time.paused { color: var(--muted); }
-  .lock .task { font-size: clamp(14px, 3.5vw, 28px); color: var(--text); text-align: center; max-width: 90%; }
-  .lock .bar { width: min(80%, 600px); height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
-  .lock .bar i { display: block; height: 100%; background: var(--accent); transition: width 1s linear; }
 </style>

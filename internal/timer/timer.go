@@ -82,6 +82,7 @@ type Snapshot struct {
 	Cycle     int           // completed focus sessions since the last Stop
 	ItemID    *int64
 	Label     string // what a lock-in countdown is for
+	Countdown bool   // a one-off countdown, not the pomodoro cycle
 	Config    Config
 }
 
@@ -94,8 +95,9 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 		Cycle     int    `json:"cycle"`
 		ItemID    *int64 `json:"item_id"`
 		Label     string `json:"label"`
+		Countdown bool   `json:"countdown"`
 		Config    Config `json:"config"`
-	}{s.Phase, s.State, int((s.Remaining + time.Second - 1) / time.Second), int(s.Total / time.Second), s.Cycle, s.ItemID, s.Label, s.Config})
+	}{s.Phase, s.State, int((s.Remaining + time.Second - 1) / time.Second), int(s.Total / time.Second), s.Cycle, s.ItemID, s.Label, s.Countdown, s.Config})
 }
 
 type Timer struct {
@@ -143,7 +145,7 @@ func (t *Timer) snap() Snapshot {
 	if t.single > 0 {
 		total = t.single
 	}
-	return Snapshot{Phase: t.phase, State: t.state, Remaining: t.left(), Total: total, Cycle: t.cycle, ItemID: t.item, Label: t.label, Config: t.cfg}
+	return Snapshot{Phase: t.phase, State: t.state, Remaining: t.left(), Total: total, Cycle: t.cycle, ItemID: t.item, Label: t.label, Countdown: t.single > 0, Config: t.cfg}
 }
 
 func (t *Timer) run() {

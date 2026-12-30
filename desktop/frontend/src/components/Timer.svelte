@@ -1,10 +1,11 @@
 <script>
   import { db, act } from '../lib/store.svelte.js'
-  import { mmss } from '../lib/format.js'
+  import { mmss, level } from '../lib/format.js'
 
   // A plain countdown: pick a length, it counts down, chimes and forgets.
   // compact: smaller digits (side widget). big: large digits (dashboard).
-  let { compact = false, big = false } = $props()
+  // onfull: shows a button that opens the full-height tank (side widget).
+  let { compact = false, big = false, onfull = null } = $props()
 
   const MINUTES = [5, 10, 15, 20, 25, 30, 45, 60, 90]
 
@@ -16,7 +17,8 @@
     act.timer('start', picked ? { minutes: m, label: picked } : { minutes: m })
     picked = ''
   }
-  const pct = $derived(t?.total_s ? Math.min(100, (100 * (t.total_s - t.remaining_s)) / t.total_s) : 0)
+  // The bar empties as the time runs out, like the tank.
+  const pct = $derived(100 * level(t))
 </script>
 
 {#if idle}
@@ -35,6 +37,7 @@
       {mmss(t.remaining_s)}
     </button>
     <span class="ctl">
+      {#if onfull}<button title="Show the full-height timer" onclick={onfull}>⤢</button>{/if}
       <button title={t.state === 'running' ? 'Pause' : 'Resume'} onclick={() => act.timer('toggle')}>{t.state === 'running' ? '⏸' : '▶'}</button>
       <button title="Stop" onclick={() => act.timer('stop')}>⏹</button>
     </span>
