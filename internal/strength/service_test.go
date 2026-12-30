@@ -318,7 +318,7 @@ func TestLogEachOperation(t *testing.T) {
 	// -1 is its decrement.
 	e.log("water", core.LogOp{Delta: f(-1)})
 	e.svc.Sync(bg)
-	// +3 and =5 are "set to value".
+	// +3 is three taps; =5 is "set to value".
 	e.log("water", core.LogOp{Delta: f(3)})
 	e.svc.Sync(bg)
 	e.log("water", core.LogOp{Set: f(5)})
@@ -341,7 +341,9 @@ func TestLogEachOperation(t *testing.T) {
 		"POST" + inc + `{"clientTimestamp":"…","delta":1}`,
 		"POST" + inc + `{"clientTimestamp":"…","delta":1}`,
 		"POST" + inc + `{"clientTimestamp":"…","delta":-1}`,
-		fmt.Sprintf(set, waterID) + `{"clientTimestamp":"…","value":4}`,
+		"POST" + inc + `{"clientTimestamp":"…","delta":1}`,
+		"POST" + inc + `{"clientTimestamp":"…","delta":1}`,
+		"POST" + inc + `{"clientTimestamp":"…","delta":1}`,
 		fmt.Sprintf(set, waterID) + `{"clientTimestamp":"…","value":5}`,
 		fmt.Sprintf(set, creaID) + `{"clientTimestamp":"…","value":1}`,
 		fmt.Sprintf(set, creaID) + `{"clientTimestamp":"…","value":0}`,
@@ -479,7 +481,7 @@ func TestOfflineWritesQueueAndReplayInOrderWithoutDoubleCounting(t *testing.T) {
 	e.svc.Sync(bg) // still down
 
 	d = e.day()
-	if d.Sync.Pending != 6 || d.Sync.State != "stale" {
+	if d.Sync.Pending != 7 || d.Sync.State != "stale" {
 		t.Fatalf("queued: %+v", *d.Sync)
 	}
 	if w := e.habit("Water"); w.Value != 3 || w.Pending != 3 || w.MinHit {
@@ -488,7 +490,7 @@ func TestOfflineWritesQueueAndReplayInOrderWithoutDoubleCounting(t *testing.T) {
 	if c := e.habit("Creatine"); c.Value != 1 || !c.Hit || c.Pending != 1 {
 		t.Fatalf("creatine while offline: %+v", c)
 	}
-	if w := e.habit("Walks"); w.Value != 2 || !w.Hit || w.Pending != 1 {
+	if w := e.habit("Walks"); w.Value != 2 || !w.Hit || w.Pending != 2 {
 		t.Fatalf("walks while offline: %+v", w)
 	}
 	if e.fake.Value(waterID, fixDate) != 2 || e.fake.Value(creaID, fixDate) != 0 {
@@ -507,11 +509,12 @@ func TestOfflineWritesQueueAndReplayInOrderWithoutDoubleCounting(t *testing.T) {
 		replayed = append(replayed, w)
 	}
 	want := []string{
-		"PUT /habits/" + waterID + "/logs/2026-11-09 \"value\":3}",
-		"PUT /habits/" + waterID + "/logs/2026-11-09 \"value\":4}",
+		"POST /habits/" + waterID + "/logs/2026-11-09/increment \"delta\":1}",
+		"POST /habits/" + waterID + "/logs/2026-11-09/increment \"delta\":1}",
 		"PUT /habits/" + creaID + "/logs/2026-11-09 \"value\":1}",
-		"PUT /habits/" + waterID + "/logs/2026-11-09 \"value\":3}",
-		"PUT /habits/" + walksID + "/logs/2026-11-09 \"value\":2}",
+		"POST /habits/" + waterID + "/logs/2026-11-09/increment \"delta\":-1}",
+		"POST /habits/" + walksID + "/logs/2026-11-09/increment \"delta\":1}",
+		"POST /habits/" + walksID + "/logs/2026-11-09/increment \"delta\":1}",
 		"PUT /body-weight/2026-11-09 {\"kg\":93.9}",
 		"PUT /habits/" + weighID + "/logs/2026-11-09 \"value\":93.9}",
 	}
@@ -530,20 +533,39 @@ func TestOfflineWritesQueueAndReplayInOrderWithoutDoubleCounting(t *testing.T) {
 	if w := e.habit("Water"); w.Value != 3 || w.Pending != 0 {
 		t.Fatalf("water after the replay: %+v", w)
 	}
+}
 
-	// Replaying the very same writes again (a crash before the queue was
-	// saved, say) changes nothing: they are sets, not increments.
-	for _, r := range e.fake.Writes()[before:] {
-		req, _ := http.NewRequest(r.Method, e.srv.URL+r.Path, strings.NewReader(r.Body))
-		req.Header.Set("Authorization", r.Authorization)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
+// Taps made on the phone while Terran CC was offline must all count.
+func TestOfflineTapsAddToWhatThePhoneLogged(t *testing.T) {
+	e := connected(t)
+	e.fake.Down(503)
+	e.log("water", core.LogOp{})
+	e.log("water", core.LogOp{})
+	e.svc.Sync(bg)
+	e.fake.Put(waterID, fixDate, 3, e.clock()) // meanwhile, on the phone
+	e.svc = e.open(Options{})                  // and tccd restarts
+	e.fake.Down(0)
+	e.svc.Sync(bg)
+	if got := e.fake.Value(waterID, fixDate); got != 5 {
+		t.Fatalf("3 on the phone + 2 taps here should be 5, got %v", got)
 	}
-	if got := e.fake.Value(waterID, fixDate); got != 3 {
-		t.Fatalf("a second replay changed water to %v", got)
+	if w := e.habit("Water"); w.Value != 5 || w.Pending != 0 {
+		t.Fatalf("water: %+v", w)
+	}
+}
+
+func TestEveryWriteGetsItsOwnTimestamp(t *testing.T) {
+	e := connected(t)
+	still := e.clock()
+	e.svc.now = func() time.Time { return still }
+	e.log("walks", core.LogOp{Delta: f(2)})
+	e.log("walks", core.LogOp{})
+	at := map[string]bool{}
+	for _, o := range e.svc.queue {
+		at[stamp(o.At)] = true
+	}
+	if len(e.svc.queue) != 3 || len(at) != 3 {
+		t.Fatalf("99-Strength takes equal timestamps for one write: %+v", e.svc.queue)
 	}
 }
 
@@ -560,14 +582,12 @@ func TestAnIncrementWhoseAnswerIsLostIsNotCountedTwice(t *testing.T) {
 	if got := e.fake.Value(waterID, fixDate); got != 2 {
 		t.Fatalf("the lost increment should have been applied by the fake: %v", got)
 	}
-	if d := e.day(); d.Sync.Pending != 1 || !d.Sync.Stale {
-		t.Fatalf("the write must still be queued: %+v", *d.Sync)
-	}
-
-	e.svc.Sync(bg) // the retry
+	// Go's HTTP client may already have sent it again itself: it does that
+	// for a request with an Idempotency-Key. Either way it ends up sent twice.
+	e.svc.Sync(bg)
 	w := e.writes()
-	if last := w[len(w)-1]; !strings.HasPrefix(last, "PUT /habits/"+waterID+"/logs/2026-11-09 ") || !strings.Contains(last, `"value":2`) {
-		t.Fatalf("the retry must be a set to 2, not another increment: %s", last)
+	if last, lost := w[len(w)-1], w[len(w)-2]; last != lost {
+		t.Fatalf("the retry must repeat the lost tap exactly: %s, then %s", lost, last)
 	}
 	if got := e.fake.Value(waterID, fixDate); got != 2 {
 		t.Fatalf("water was counted twice: %v", got)
@@ -1020,7 +1040,7 @@ func TestACounterMovesByItsStep(t *testing.T) {
 		t.Fatalf("protein: %v", v)
 	}
 	got := strings.Join(e.writes(), "\n")
-	for _, want := range []string{`"delta":1}`, `"value":75}`, `"delta":-1}`} {
+	for _, want := range []string{`"delta":1}`, `"delta":-1}`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("writes should contain %s:\n%s", want, got)
 		}

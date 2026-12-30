@@ -295,9 +295,6 @@ func TestConnectedHabitsOverHTTP(t *testing.T) {
 	if c := e.call("POST", "/api/habits/water/log", map[string]any{"delta": 250}, &m); c != 400 || !strings.Contains(m["error"], "bottles") {
 		t.Fatalf("250 bottles: %d %v", c, m)
 	}
-	if c := e.call("POST", "/api/habits", map[string]any{"name": "Read", "type": "check"}, &m); c != 400 || !strings.Contains(m["error"], "99-Strength") {
-		t.Fatalf("adding a habit while connected: %d %v", c, m)
-	}
 	if c := e.call("PATCH", "/api/habits/water", map[string]any{"target": 8}, &m); c != 400 {
 		t.Fatalf("editing a habit while connected: %d %v", c, m)
 	}
@@ -430,5 +427,70 @@ func TestTrainingOverHTTP(t *testing.T) {
 	e.fake.SetPlan(nil)
 	if c := e.call("GET", "/api/training?from=2030-01-01&days=2", nil, &tr); c != 200 || !tr.NoPlan {
 		t.Fatalf("no plan: %+v", tr)
+	}
+}
+
+func TestFocusSessionsAreCounted(t *testing.T) {
+	now := time.Now()
+	tm := timer.New(timer.DefaultConfig(), func() time.Time { return now })
+	finish := func() bool {
+		now = now.Add(12 * time.Hour)
+		snap, ended := tm.Advance()
+		return ended && focusEnded(snap)
+	}
+	tm.Start(nil)
+	if !finish() {
+		t.Fatal("a finished focus phase counts")
+	}
+	tm.Start(nil)
+	if finish() {
+		t.Fatal("a finished break does not count")
+	}
+	tm.Countdown(time.Minute, "eggs")
+	if finish() {
+		t.Fatal("a countdown does not count")
+	}
+
+	ctx := context.Background()
+	db, err := sqlite.Open(filepath.Join(t.TempDir(), "tcc.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	svc := &core.Service{Store: db, Clock: core.SystemClock{}}
+	LogFocusSession(ctx, svc, nil) // no such habit: nothing happens
+	h, err := svc.AddHabit(ctx, model.Habit{Name: FocusHabit, Type: model.HabitCount, Target: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	LogFocusSession(ctx, svc, nil)
+	if v, _ := db.GetHabitValue(ctx, h.ID, svc.Today()); v != 1 {
+		t.Fatalf("local focus sessions: %v", v)
+	}
+}
+
+func TestAFocusSessionGoesToTheConnected99Strength(t *testing.T) {
+	fake := strengthtest.New(strengthtest.Token)
+	fake.SetHabits([]strengthtest.Habit{{ID: "f0c05000-0000-4000-8000-000000000001", Name: FocusHabit, Type: "Counter", Target: 4, Minimum: 1, Order: 9}})
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	db, err := sqlite.Open(filepath.Join(t.TempDir(), "tcc.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	remote, err := strength.New(strength.Options{Store: db, Tokens: &strength.MemoryTokens{}, Logf: t.Logf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := remote.Connect(ctx, srv.URL+"/api/v1", strengthtest.Token); err != nil {
+		t.Fatal(err)
+	}
+	LogFocusSession(ctx, &core.Service{Store: db, Clock: core.SystemClock{}}, remote)
+	remote.Sync(ctx)
+	day, _ := remote.Habits(ctx, "")
+	if h := day.Habits[len(day.Habits)-1]; h.Name != FocusHabit || h.Value != 1 || h.Pending != 0 {
+		t.Fatalf("focus sessions: %+v", h)
 	}
 }

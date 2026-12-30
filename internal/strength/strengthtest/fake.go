@@ -33,6 +33,15 @@ type Habit struct {
 	Order   int
 	Icon    string  // "" is null
 	Step    float64 // a counter tap; 0 is 1 and leaves "step" out of the DTO
+
+	Archived bool
+}
+
+func (h Habit) dto() map[string]any {
+	return map[string]any{
+		"id": h.ID, "name": h.Name, "type": h.Type, "target": dec(h.Target), "minimum": dec(h.Minimum), "unit": ptr(h.Unit),
+		"order": h.Order, "archived": h.Archived, "icon": ptr(h.Icon), "externalKey": nil, "step": dec(max(h.Step, 1)),
+	}
 }
 
 type logged struct {
@@ -51,6 +60,7 @@ type Fake struct {
 	token   string
 	habits  []Habit
 	logs    map[string]map[string]*logged // date -> habit id -> log
+	keys    map[string]bool               // Idempotency-Keys already used
 	weights map[string]float64            // date -> kg
 	reqs    []Request
 	down    int // answer this status instead of working (0 = work)
@@ -78,7 +88,7 @@ func SeedHabits() []Habit {
 // New is a fake that accepts token and has the seed habits with nothing logged.
 func New(token string) *Fake {
 	return &Fake{
-		token: token, habits: SeedHabits(), logs: map[string]map[string]*logged{}, weights: map[string]float64{},
+		token: token, habits: SeedHabits(), logs: map[string]map[string]*logged{}, keys: map[string]bool{}, weights: map[string]float64{},
 		streak: 12, Email: "joe@example.com", Now: time.Now,
 	}
 }
@@ -330,6 +340,53 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request, body []byte) (lost 
 		}
 		okTagged(w, r, f.today(date))
 
+	case r.Method == "GET" && path == "/habits":
+		out := []map[string]any{}
+		for _, h := range f.habits {
+			if !h.Archived || r.URL.Query().Get("includeArchived") == "true" {
+				out = append(out, h.dto())
+			}
+		}
+		ok(w, out)
+
+	case r.Method == "POST" && path == "/habits":
+		var req struct {
+			Name, Type      string
+			Target, Minimum float64
+			Unit, Icon      *string
+			Order           int
+			Step            *float64
+		}
+		if json.Unmarshal(body, &req) != nil || req.Name == "" || req.Minimum <= 0 || req.Target < req.Minimum || req.Step != nil && *req.Step <= 0 {
+			problem(w, 400, "Bad Request", "One or more validation errors occurred.")
+			return false
+		}
+		h := Habit{ID: fmt.Sprintf("0f6c2b7e-5d43-4c1a-9a57-2f1f4a7c2%03d", len(f.habits)), Name: req.Name, Type: req.Type, Target: req.Target, Minimum: req.Minimum, Order: req.Order}
+		if req.Unit != nil {
+			h.Unit = *req.Unit
+		}
+		if req.Icon != nil {
+			h.Icon = *req.Icon
+		}
+		if req.Step != nil {
+			h.Step = *req.Step
+		}
+		f.habits = append(f.habits, h)
+		f.changedLocked("habits")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(h.dto())
+
+	case r.Method == "POST" && len(parts) == 3 && parts[0] == "habits" && parts[2] == "unarchive":
+		h := f.habit(parts[1])
+		if h == nil {
+			problem(w, 404, "Not Found", "Habit not found.")
+			return false
+		}
+		h.Archived = false
+		f.changedLocked("habits")
+		w.WriteHeader(http.StatusNoContent)
+
 	case r.Method == "GET" && path == "/sync/version":
 		f.serveVersion(w, r)
 
@@ -383,7 +440,9 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request, body []byte) (lost 
 		day := f.day(parts[3])
 		l := day[h.ID]
 		at := req.ClientTimestamp.UTC()
+		key := r.Header.Get("Idempotency-Key")
 		switch {
+		case key != "" && f.keys[key]: // delivered before: nothing changes
 		case l == nil: // the real handler starts at 1 or 0 whatever the delta
 			l = &logged{0, at}
 			if *req.Delta > 0 {
@@ -409,6 +468,9 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request, body []byte) (lost 
 				}
 				l.value = max(0, l.value+float64(*req.Delta)*step)
 			}
+		}
+		if key != "" {
+			f.keys[key] = true
 		}
 		f.changedLocked("habits")
 		if loseIt() {
@@ -451,6 +513,9 @@ func (f *Fake) today(date string) map[string]any {
 	habits := []map[string]any{}
 	all := len(f.habits) > 0
 	for _, h := range f.habits {
+		if h.Archived {
+			continue
+		}
 		l := f.logs[date][h.ID]
 		v := 0.0
 		if l != nil {

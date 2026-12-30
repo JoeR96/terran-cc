@@ -159,10 +159,14 @@ func round(v float64, places int) float64 {
 
 func num(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
+// maxTaps is the most increments one log is split into.
+const maxTaps = 20
+
 // planned is the write a log turns into.
 type planned struct {
 	kind   string
-	delta  int
+	delta  int     // ±1 for an increment
+	taps   int     // how many increments
 	step   float64 // what one increment adds
 	value  float64 // the value the habit should end up with
 	weight bool
@@ -172,10 +176,10 @@ type planned struct {
 // plan turns a Terran CC log (empty, +N, -N, =N or toggle) into a write.
 // cur is the value on screen: the cached value plus anything still queued.
 //
-// A single +1 or -1 on a counter is sent as 99-Strength's increment when the
-// API is reachable, so a tap on the phone a moment earlier is added to, not
-// overwritten. Everything else is "set to value", which is safe to repeat.
-func plan(h RemoteHabit, cur float64, lop core.LogOp, live bool) (planned, error) {
+// Taps on a counter are sent as 99-Strength's increments, now or once it is
+// reachable again, so taps on the phone are added to, not overwritten.
+// Everything else is "set to value".
+func plan(h RemoteHabit, cur float64, lop core.LogOp) (planned, error) {
 	switch strings.ToLower(h.Type) {
 	case kindCheckbox:
 		v := 1 - math.Min(cur, 1)
@@ -251,11 +255,14 @@ func plan(h RemoteHabit, cur float64, lop core.LogOp, live bool) (planned, error
 	if v == cur {
 		return planned{noop: true, value: v}, nil
 	}
-	// One tap is sent as 99-Strength's increment (delta ±1; the server adds
-	// ±step). More taps become "set to value", which lands the same and is
-	// safe to repeat.
-	if t := math.Round(taps); live && (t == 1 || t == -1) && cur+d >= 0 {
-		return planned{kind: opInc, delta: int(t), step: step, value: v}, nil
+	// Each tap is one of 99-Strength's increments (delta ±1; the server adds
+	// ±step). Only a big jump, or one that would go below 0, is a "set".
+	if t := int(math.Round(taps)); t >= -maxTaps && t <= maxTaps && cur+d >= 0 {
+		p := planned{kind: opInc, delta: 1, taps: t, step: step, value: v}
+		if t < 0 {
+			p.delta, p.taps = -1, -t
+		}
+		return p, nil
 	}
 	return planned{kind: opSet, value: v}, nil
 }

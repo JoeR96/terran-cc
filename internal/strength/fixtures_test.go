@@ -132,7 +132,7 @@ func TestTodayContract(t *testing.T) {
 
 func TestIncrementContract(t *testing.T) {
 	r, got := replay(t, 200, "habit_increment.response.json")
-	l, err := r.increment(context.Background(), waterID, fixDate, 1, tapTime)
+	l, err := r.increment(context.Background(), waterID, fixDate, 1, tapTime, "tap-1")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -108,14 +108,15 @@ tcc strength disconnect             forget the token, go back to local habits
 - The weigh-in takes a number: `tcc habit log weigh-in 94.6`. It is saved as your body weight too.
 - Names are matched as before, and by any word in the name: `water`, `walks`, `creatine`, `weigh-in`.
 - The streak is 99-Strength's. One missed day is forgiven; two in a row end it.
-- You add and edit habits in 99-Strength. `tcc habit add` and `tcc habit edit` say so.
+- A habit named **Focus sessions** goes up by one when a pomodoro focus session runs to its end. Skipping, stopping and one-off countdowns do not count. This works with local habits too.
+- `tcc habit add` adds the habit in 99-Strength (`--min` sets the minimum). One you archived there under the same name comes back with its history. You edit habits in 99-Strength; `tcc habit edit` says so.
 - `--json` output has `"source": "99-strength"` (or `"local"`), plus `minimum`, `min_hit`, `kind`, `pending` and a `sync` block.
 
 ### When 99-Strength is offline
 
 The widget keeps showing the last values it read, marked "Offline" with the time. You can keep logging. Each change is saved on this PC and marked ⟳. Terran CC sends the changes in order when 99-Strength is back. It tries again by itself, at most a minute apart.
 
-A change sent late is a "set to this value", not "add one". So sending it twice cannot count twice. If you also logged the same habit on your phone in the meantime, the later change wins.
+Taps on a counter are sent late as taps, so they add to anything you logged on your phone in the meantime. Each one carries its own key, so sending it twice cannot count twice. For a tick, a weigh-in or an exact value (`=5`), the later change wins.
 
 If 99-Strength stops accepting the token, the widget and `tcc status` say "token needs renewing". The values and waiting changes stay. Run `tcc strength connect` and paste a new token.
 
