@@ -1,7 +1,10 @@
 <script>
   import { db } from '../lib/store.svelte.js'
   import { shell, conn } from '../lib/api.js'
-  import { dayLabel } from '../lib/format.js'
+  import { dayLabel, mmss } from '../lib/format.js'
+  import { REMOTE } from '../lib/strength.js'
+  import { todos } from '../lib/lists.js'
+  import { loadShut, saveShut, flip } from '../lib/sections.js'
   import Timer from '../components/Timer.svelte'
   import Tank from '../components/Tank.svelte'
   import Habits from '../components/Habits.svelte'
@@ -16,15 +19,15 @@
   import Split from '../components/Split.svelte'
   import Dock from '../components/Dock.svelte'
   import Training from '../components/Training.svelte'
+  import Section from '../components/Section.svelte'
   import { normalize, defaultLayout, closedPanels, reopen, LABELS } from '../lib/dock.js'
   import { route } from '../lib/route.svelte.js'
 
-  // Wider than this, the widget shows habits across the top and splits the
-  // rest into to-dos (left) and goals + projects (right). Narrower, it all
-  // stacks in one scrolling column; the trees fold to save space.
+  // Wider than this, the widget is a dock of panels (to-dos first) with the
+  // timer and habits below it. Narrower, it all stacks in one scrolling
+  // column with the to-dos on top. Sections fold when you click their header.
   const WIDE = 560
-  // Wider still, the timer and habits share one band and the rest splits
-  // into three: to-dos, goals + projects, assistant / notes.
+  // Wider still, the timer and habits share one band.
   const WIDER = 1100
 
   let width = $state(0)
@@ -69,14 +72,18 @@
     }
   }
   let tab = $state(read())
-  // The assistant / notes box folds away so the other panels get its room.
-  let boxOpen = $state((() => { try { return localStorage.getItem('tcc.side.box') !== 'closed' } catch { return true } })())
-  function toggleBox() {
-    boxOpen = !boxOpen
-    try {
-      localStorage.setItem('tcc.side.box', boxOpen ? 'open' : 'closed')
-    } catch {}
-  }
+  // Sections folded to just their header, kept per window.
+  const disk = { getItem: k => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) }
+  let shut = $state(loadShut(disk))
+  const isOpen = k => !shut.includes(k)
+  const fold = k => () => saveShut(disk, (shut = flip(shut, k)))
+
+  // What a folded section still tells you.
+  const todayLeft = $derived(['irl', 'work', 'tech', 'osrs'].flatMap(c => todos(db.items, 'today', c)).filter(i => i.status !== 'done').length)
+  const timerNote = $derived(t && t.state !== 'idle' ? `${mmss(t.remaining_s)}${t.state === 'paused' ? ' paused' : ''}` : '')
+  // 99-Strength's habits show the streak themselves.
+  const openHabitsNote = $derived(db.habitSource === REMOTE ? '' : `🔥${db.streak}`)
+  const habitsNote = $derived(`${db.habits.filter(h => h.hit).length} / ${db.habits.length} · 🔥${db.streak}`)
   // Wide layouts are a dock: panels in tab groups you drag between, with
   // columns and stacks you resize. Kept per window.
   let layout = $state(normalize((() => { try { return JSON.parse(localStorage.getItem('tcc.dock')) } catch { return null } })()))
@@ -159,55 +166,37 @@
 {#snippet claudePane()}<div class="col term"><Claude /></div>{/snippet}
 {#snippet scratchPane()}<div class="col"><Notes /></div>{/snippet}
 
-{#snippet middle()}
-  <div class="pane-wrap">
-    <div class="tabs">
-      {#if midSplit}
-        <span class="lbl">Goals · OSRS</span>
-      {:else}
-        <button class="ghost" class:on={mid === 'goals'} onclick={() => setMid('goals')}>Goals</button>
-        <button class="ghost" class:on={mid === 'osrs'} onclick={() => setMid('osrs')}>OSRS</button>
-      {/if}
-      <span class="grow"></span>
-      <button class="ghost fold" class:on={midSplit} title={midSplit ? 'Show as tabs' : 'Show both, stacked'} onclick={toggleMidSplit}>⇅</button>
-    </div>
-    {#if midSplit}
-      <Split key="mid" dir="col" defaults={[45, 55]} panes={[goalsPane, osrsPane]} />
-    {:else if mid === 'osrs'}
-      {@render osrsPane()}
-    {:else}
-      {@render goalsPane()}
+{#snippet projectTools()}
+  <span class="tabs">
+    {#if !midSplit}
+      <button class="ghost" class:on={mid === 'goals'} onclick={() => setMid('goals')}>Goals</button>
+      <button class="ghost" class:on={mid === 'osrs'} onclick={() => setMid('osrs')}>OSRS</button>
     {/if}
-  </div>
+    <button class="ghost" class:on={midSplit} title={midSplit ? 'Show as tabs' : 'Show both, stacked'} onclick={toggleMidSplit}>⇅</button>
+  </span>
 {/snippet}
 
-{#snippet box()}
-  <div class="pane-wrap" class:shut={!boxOpen}>
-    <div class="tabs">
-      {#if boxOpen && boxSplit}
-        <span class="lbl">Claude · Scratch</span>
-      {:else}
-        <button class="ghost" class:on={boxOpen && tab === 'chat'} onclick={() => (setTab('chat'), boxOpen || toggleBox())}>Claude</button>
-        <button class="ghost" class:on={boxOpen && tab === 'notes'} onclick={() => (setTab('notes'), boxOpen || toggleBox())}>Scratch</button>
-      {/if}
-      <span class="grow"></span>
-      {#if boxOpen}
-        <button class="ghost fold" class:on={boxSplit} title={boxSplit ? 'Show as tabs' : 'Show both, stacked'} onclick={toggleBoxSplit}>⇅</button>
-        <button class="ghost fold" title="Fold away" onclick={toggleBox}>{wider ? '»' : '▾'}</button>
-      {/if}
-    </div>
-    {#if boxOpen}
-      {#if boxSplit}
-        <Split key="box" dir="col" defaults={[70, 30]} panes={[claudePane, scratchPane]} />
-      {:else if tab === 'notes'}
-        {@render scratchPane()}
-      {:else}
-        {@render claudePane()}
-      {/if}
+{#snippet assistantTools()}
+  <span class="tabs">
+    {#if !boxSplit}
+      <button class="ghost" class:on={tab === 'chat'} onclick={() => setTab('chat')}>Claude</button>
+      <button class="ghost" class:on={tab === 'notes'} onclick={() => setTab('notes')}>Scratch</button>
     {/if}
-  </div>
+    <button class="ghost" class:on={boxSplit} title={boxSplit ? 'Show as tabs' : 'Show both, stacked'} onclick={toggleBoxSplit}>⇅</button>
+  </span>
 {/snippet}
 
+{#snippet timerSection(compact = false)}
+  <Section title="Timer" open={isOpen('timer')} ontoggle={fold('timer')} aside={isOpen('timer') ? '' : timerNote}>
+    <Timer {compact} {onfull} />
+  </Section>
+{/snippet}
+
+{#snippet habitsSection(cards = false)}
+  <Section title="Habits" open={isOpen('habits')} ontoggle={fold('habits')} aside={isOpen('habits') ? openHabitsNote : habitsNote}>
+    <Habits wide={cards} title={false} />
+  </Section>
+{/snippet}
 
 <svelte:window onkeydown={onKey} />
 
@@ -250,26 +239,46 @@
     <div class="vaultpage"><Vault /></div>
   {:else if wider}
     <div class="body wide">
-      <div class="sec band">
-        <div class="bandtimer"><Timer {onfull} /></div>
-        <div class="bandhabits"><Habits wide title={false} /></div>
-      </div>
       <Dock {layout} panel={dockPanel} onchange={setLayout} />
+      <div class="band">
+        <div class="bandtimer">{@render timerSection()}</div>
+        <div class="bandhabits">{@render habitsSection(true)}</div>
+      </div>
     </div>
   {:else if wide}
     <div class="body wide">
-      <div class="sec"><Timer {onfull} /></div>
-      <div class="sec"><Habits wide /></div>
       <Dock {layout} panel={dockPanel} onchange={setLayout} />
+      {@render timerSection()}
+      {@render habitsSection(true)}
     </div>
   {:else}
     <div class="body">
-      <div class="sec"><Timer compact {onfull} /></div>
-      <div class="sec"><Habits /></div>
-      {#if db.training}<div class="sec"><Training /></div>{/if}
-      <div class="sec"><TodoTree onopen={openItem} /></div>
-      <div class="sec narrowpane">{@render middle()}</div>
-      <div class="sec narrowpane" class:shut={!boxOpen}>{@render box()}</div>
+      <Section title="To-dos" open={isOpen('todos')} ontoggle={fold('todos')} aside={isOpen('todos') ? '' : `${todayLeft} today`}>
+        <TodoTree onopen={openItem} />
+      </Section>
+      {@render timerSection(true)}
+      {@render habitsSection()}
+      {#if db.training}
+        <Section title="Training" open={isOpen('training')} ontoggle={fold('training')}><Training /></Section>
+      {/if}
+      <Section title="Projects" fill open={isOpen('projects')} ontoggle={fold('projects')} tools={projectTools}>
+        {#if midSplit}
+          <Split key="mid" dir="col" defaults={[45, 55]} panes={[goalsPane, osrsPane]} />
+        {:else if mid === 'osrs'}
+          {@render osrsPane()}
+        {:else}
+          {@render goalsPane()}
+        {/if}
+      </Section>
+      <Section title="Assistant" fill open={isOpen('assistant')} ontoggle={fold('assistant')} tools={assistantTools}>
+        {#if boxSplit}
+          <Split key="box" dir="col" defaults={[70, 30]} panes={[claudePane, scratchPane]} />
+        {:else if tab === 'notes'}
+          {@render scratchPane()}
+        {:else}
+          {@render claudePane()}
+        {/if}
+      </Section>
     </div>
   {/if}
 </div>
@@ -287,31 +296,16 @@
   .menu button { text-align: left; color: var(--text); }
   .body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
   .body.wide { display: flex; flex-direction: column; overflow: hidden; }
-  .wide .sec { flex: none; }
-  .sec { padding: 8px 10px; border-bottom: 1px solid var(--line); }
-  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 8px 10px; }
-  .cols.flex { display: flex; gap: 0; padding: 6px 6px 8px; }
   .col { flex: 1; min-height: 0; overflow-y: auto; background: var(--bg); border-radius: 7px; padding: 8px 10px; }
   .col.term { padding: 4px; overflow: hidden; display: flex; }
-  .pane-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .narrowpane { height: 420px; display: flex; flex-direction: column; }
-  .narrowpane.shut { height: auto; }
-  .lbl { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; font-weight: 600; color: var(--muted); padding: 1px 6px; }
-  .tabs .fold.on { color: var(--accent); }
-  .band { display: flex; gap: 14px; align-items: stretch; }
+  .band { display: flex; flex: none; align-items: flex-start; border-top: 1px solid var(--line); }
+  .bandhabits { flex: 1; min-width: 0; }
   .bandtimer { flex: none; width: 250px; }
-  .bandhabits { flex: 1; min-width: 0; display: flex; }
-  .bandhabits > :global(.habs) { flex: 1; }
-  .rail { flex: none; width: 26px; margin-left: 8px; padding: 0; border-radius: 7px; background: var(--bg); display: flex; justify-content: center; }
-  .rail span { writing-mode: vertical-rl; font-size: 10px; letter-spacing: .07em; text-transform: uppercase; padding: 10px 0; }
-  .rail:hover { background: var(--panel-2); }
-  .grow { flex: 1; }
-  .tabs .fold { letter-spacing: 0; }
   .pagetabs { display: flex; gap: 2px; margin-left: 10px; }
   .pagetabs button { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; font-weight: 600; padding: 0 8px; }
   .pagetabs button.on { color: var(--text); background: var(--btn); }
   .vaultpage { flex: 1; min-height: 0; }
-  .tabs { display: flex; gap: 2px; margin-bottom: 6px; flex: none; }
+  .tabs { display: flex; gap: 2px; flex: none; }
   .tabs button { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; font-weight: 600; padding: 1px 6px; }
   .tabs button.on { color: var(--text); background: var(--btn); }
 </style>
