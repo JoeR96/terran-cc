@@ -14,9 +14,9 @@ import (
 	"terrancc/internal/strength"
 )
 
-// errRemoteHabits answers attempts to add or edit a habit while 99-Strength
+// errRemoteHabits answers attempts to edit a habit while 99-Strength
 // owns them. The local habits are still in the database, just not in use.
-var errRemoteHabits = fmt.Errorf("%w: habits come from 99-Strength while it is connected; add and edit them there, or run \"tcc strength disconnect\" to go back to local habits", core.ErrInvalid)
+var errRemoteHabits = fmt.Errorf("%w: habits come from 99-Strength while it is connected; edit them there, or run \"tcc strength disconnect\" to go back to local habits", core.ErrInvalid)
 
 func (s *server) habitRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/habits", func(w http.ResponseWriter, r *http.Request) {
@@ -58,16 +58,26 @@ func (s *server) habitRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, map[string]any{"date": date, "streak": streak, "habits": days, "source": model.SourceLocal})
 	})
 	mux.HandleFunc("POST /api/habits", func(w http.ResponseWriter, r *http.Request) {
-		if s.remoteHabits() {
-			writeErr(w, errRemoteHabits)
-			return
+		var in struct {
+			model.Habit
+			Minimum float64 `json:"minimum"` // 99-Strength only
 		}
-		var h model.Habit
-		if err := decode(r, &h); err != nil {
+		if err := decode(r, &in); err != nil {
 			writeErr(w, err)
 			return
 		}
-		h, err := s.svc.AddHabit(r.Context(), h)
+		if s.remoteHabits() {
+			ctx, cancel := context.WithTimeout(r.Context(), strengthTimeout)
+			defer cancel()
+			day, err := s.strength.AddHabit(ctx, in.Habit, in.Minimum)
+			if err != nil {
+				writeErr(w, err)
+				return
+			}
+			writeJSON(w, 201, day)
+			return
+		}
+		h, err := s.svc.AddHabit(r.Context(), in.Habit)
 		if err != nil {
 			writeErr(w, err)
 			return

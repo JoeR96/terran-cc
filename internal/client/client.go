@@ -212,9 +212,14 @@ func (c *Client) LogHabit(ref string, op core.LogOp) (model.HabitDay, error) {
 	return d, c.do("POST", "/api/habits/"+url.PathEscape(ref)+"/log", op, &d)
 }
 
-func (c *Client) AddHabit(h model.Habit) (model.Habit, error) {
+// AddHabit adds a habit. minimum is only used by 99-Strength; 0 lets it choose.
+func (c *Client) AddHabit(h model.Habit, minimum float64) (model.Habit, error) {
 	var out model.Habit
-	return out, c.do("POST", "/api/habits", h, &out)
+	in := struct {
+		model.Habit
+		Minimum float64 `json:"minimum,omitempty"`
+	}{h, minimum}
+	return out, c.do("POST", "/api/habits", in, &out)
 }
 
 func (c *Client) EditHabit(ref string, patch map[string]any) (model.Habit, error) {

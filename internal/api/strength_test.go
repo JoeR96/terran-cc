@@ -295,9 +295,6 @@ func TestConnectedHabitsOverHTTP(t *testing.T) {
 	if c := e.call("POST", "/api/habits/water/log", map[string]any{"delta": 250}, &m); c != 400 || !strings.Contains(m["error"], "bottles") {
 		t.Fatalf("250 bottles: %d %v", c, m)
 	}
-	if c := e.call("POST", "/api/habits", map[string]any{"name": "Read", "type": "check"}, &m); c != 400 || !strings.Contains(m["error"], "99-Strength") {
-		t.Fatalf("adding a habit while connected: %d %v", c, m)
-	}
 	if c := e.call("PATCH", "/api/habits/water", map[string]any{"target": 8}, &m); c != 400 {
 		t.Fatalf("editing a habit while connected: %d %v", c, m)
 	}

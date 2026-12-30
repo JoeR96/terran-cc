@@ -210,8 +210,8 @@ func TestHabitCommandsAgainst99Strength(t *testing.T) {
 	if code, _, errOut := h.run("habit", "log", "weigh-in"); code != 1 || !strings.Contains(errOut, "needs a value") {
 		t.Fatalf("weigh-in with no value: %d %q", code, errOut)
 	}
-	if code, _, errOut := h.run("habit", "add", "Read", "--type", "check"); code != 1 || !strings.Contains(errOut, "99-Strength") {
-		t.Fatalf("habit add while connected: %d %q", code, errOut)
+	if code, _, errOut := h.run("habit", "edit", "walks", "--target", "3"); code != 1 || !strings.Contains(errOut, "99-Strength") {
+		t.Fatalf("habit edit while connected: %d %q", code, errOut)
 	}
 
 	// JSON says where the habits come from.

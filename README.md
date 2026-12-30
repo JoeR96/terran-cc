@@ -109,7 +109,7 @@ tcc strength disconnect             forget the token, go back to local habits
 - Names are matched as before, and by any word in the name: `water`, `walks`, `creatine`, `weigh-in`.
 - The streak is 99-Strength's. One missed day is forgiven; two in a row end it.
 - A habit named **Focus sessions** goes up by one when a pomodoro focus session runs to its end. Skipping, stopping and one-off countdowns do not count. This works with local habits too.
-- You add and edit habits in 99-Strength. `tcc habit add` and `tcc habit edit` say so.
+- `tcc habit add` adds the habit in 99-Strength (`--min` sets the minimum). One you archived there under the same name comes back with its history. You edit habits in 99-Strength; `tcc habit edit` says so.
 - `--json` output has `"source": "99-strength"` (or `"local"`), plus `minimum`, `min_hit`, `kind`, `pending` and a `sync` block.
 
 ### When 99-Strength is offline

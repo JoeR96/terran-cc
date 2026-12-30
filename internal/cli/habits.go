@@ -109,6 +109,7 @@ func (a *app) habitCmd() *cobra.Command {
 
 	var h model.Habit
 	var typ string
+	var minimum float64
 	add := &cobra.Command{
 		Use:   "add <name>",
 		Short: "Add a daily habit",
@@ -119,15 +120,16 @@ func (a *app) habitCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			out, err := c.AddHabit(h)
+			out, err := c.AddHabit(h, minimum)
 			if err != nil {
 				return err
 			}
 			return a.emit(out, func() { a.printf("added %s %s\n", out.Icon, out.Name) })
 		},
 	}
-	add.Flags().StringVar(&typ, "type", "check", "count|amount|check")
+	add.Flags().StringVar(&typ, "type", "check", "count|amount|check, or numeric (a value you type) in 99-Strength")
 	add.Flags().Float64Var(&h.Target, "target", 1, "daily target")
+	add.Flags().Float64Var(&minimum, "min", 0, "least that keeps the streak (99-Strength only)")
 	add.Flags().Float64Var(&h.Step, "step", 1, "amount one log adds")
 	add.Flags().StringVar(&h.Unit, "unit", "", "e.g. ml, g")
 	add.Flags().StringVar(&h.Icon, "icon", "", "an emoji")
