@@ -5,6 +5,9 @@ export function mmss(s) {
   return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`
 }
 
+// level is how full a timer is, 1 at the start and 0 when it ends.
+export const level = t => (t?.total_s ? Math.min(1, Math.max(0, t.remaining_s / t.total_s)) : 0)
+
 const num = n => String(+n.toFixed(2))
 
 // habitValue renders "value/target" the way the side widget shows it.

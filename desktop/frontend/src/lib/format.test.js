@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mmss, habitValue, dayLabel, isoDate } from './format.js'
+import { level, mmss, habitValue, dayLabel, isoDate } from './format.js'
 
 describe('mmss', () => {
   it('formats seconds', () => {
@@ -26,5 +26,16 @@ describe('dates', () => {
     const d = new Date(2026, 9, 17, 23, 30)
     expect(dayLabel(d)).toBe('Sat 17 Oct')
     expect(isoDate(d)).toBe('2026-10-17')
+  })
+})
+
+describe('level', () => {
+  it('goes from full to empty', () => {
+    expect(level({ remaining_s: 1500, total_s: 1500 })).toBe(1)
+    expect(level({ remaining_s: 375, total_s: 1500 })).toBe(0.25)
+    expect(level({ remaining_s: 0, total_s: 1500 })).toBe(0)
+  })
+  it('is empty without a timer', () => {
+    expect(level(null)).toBe(0)
   })
 })

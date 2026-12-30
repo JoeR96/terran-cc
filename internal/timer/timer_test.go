@@ -212,3 +212,18 @@ func TestCountdownLabel(t *testing.T) {
 		t.Fatalf("label kept after stop: %+v", s)
 	}
 }
+
+// The widget shows the pomodoro full height but not a plain countdown, so
+// the snapshot has to say which one is running.
+func TestSnapshotTellsCountdownFromPomodoro(t *testing.T) {
+	tm := New(DefaultConfig(), time.Now)
+	if tm.Toggle().Countdown {
+		t.Error("the pomodoro is reported as a countdown")
+	}
+	if !tm.Countdown(time.Minute, "").Countdown {
+		t.Error("the countdown is not reported as one")
+	}
+	if tm.Stop().Countdown {
+		t.Error("still a countdown after Stop")
+	}
+}

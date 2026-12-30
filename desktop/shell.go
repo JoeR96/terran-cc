@@ -28,6 +28,10 @@ type winState struct {
 	OnTop     *bool      `json:"on_top,omitempty"`
 }
 
+// onTop reports whether the window stays above other windows. None do until
+// they are pinned (the pin button, or Ctrl+T in the side widget).
+func (st winState) onTop() bool { return st.OnTop != nil && *st.OnTop }
+
 type widgetRef struct {
 	Type      string `json:"type"`
 	ProjectID int64  `json:"project_id,omitempty"`
@@ -152,10 +156,7 @@ func (s *shell) open(st winState) {
 		}
 	}
 	st.Bounds, st.Monitor = placeOnScreen(st.Bounds, st.Monitor, s.screens())
-	onTop := st.Kind != "dashboard"
-	if st.OnTop != nil {
-		onTop = *st.OnTop
-	}
+	onTop := st.onTop()
 
 	opts := application.WebviewWindowOptions{
 		Name:               st.ID,

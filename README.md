@@ -25,7 +25,7 @@ Open **Terran CC** from the Start Menu (or run `tcc-desktop`). It starts the ser
 Open **Terran CC Widget** (or run `tcc-desktop --widget`) for just the side widget. This is what starts when you sign in. Opening Terran CC or clicking the tray icon later brings back your dashboard and pop-outs where you left them.
 
 - **Dashboard**: a snap grid of widgets. Click **Edit layout** to drag widgets by their header, resize them from the corner, add or remove them. Use the board menu (top left) to make one board per monitor. Each dashboard window remembers its board, monitor and size.
-- **Side widget**: the always-on-top strip. Timer on top (pick a time, or 🔒 to lock in on a task), then habits. Below that:
+- **Side widget**: a strip down the side. It sits behind other windows like any app until you pin it (📌 or Ctrl+T). Timer on top (pick a time, or 🔒 to lock in on a task), then habits. A pomodoro (`tcc timer toggle`) or a lock-in fills the whole widget with a tank that drains as the time runs out; click it to get the widget back, and ⤢ to show the tank again. Below that:
   - **To-dos**: a tree of Me, Work and OSRS by section, with sub to-dos. Drag to reorder or move between sections.
   - **Goals**: project tickets set for today, this week or this month.
   - **All projects**: a project › feature › ticket tree. Drag to reorder projects or refile tickets.
