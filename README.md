@@ -12,7 +12,7 @@ You need Go 1.25 or later and Node 24.
 pwsh -File scripts/install.ps1
 ```
 
-This builds `tcc`, `tccw`, `tccd` and `tcc-desktop` into your Go bin folder, adds Terran CC to the Start Menu and to sign-in startup, and installs the `terran-cc` Claude skill. Add `-DispatchTasks` to also replace your `dispatch-tasks` skill with the version that reads tickets from Terran CC. The script backs up the old one first.
+This builds `tcc`, `tccw`, `tccd` and `tcc-desktop` into your Go bin folder, adds Terran CC and Terran CC Widget to the Start Menu, starts the widget when you sign in, and installs the `terran-cc` Claude skill. Add `-DispatchTasks` to also replace your `dispatch-tasks` skill with the version that reads tickets from Terran CC. The script backs up the old one first.
 
 You never start `tccd` yourself. The first `tcc` command starts it in the background. If you install a newer version, `tcc` replaces the old service by itself. `tcc service status`, `tcc service stop` and `tcc service restart` are there if you need them.
 
@@ -21,6 +21,8 @@ Your data lives in `%APPDATA%\terran-cc`: the database (`tcc.db`), the service l
 ## Desktop app
 
 Open **Terran CC** from the Start Menu (or run `tcc-desktop`). It starts the service if needed and puts an icon in the tray. Closing every window keeps it running in the tray; use the tray menu to bring windows back or to quit.
+
+Open **Terran CC Widget** (or run `tcc-desktop --widget`) for just the side widget. This is what starts when you sign in. Opening Terran CC or clicking the tray icon later brings back your dashboard and pop-outs where you left them.
 
 - **Dashboard**: a snap grid of widgets. Click **Edit layout** to drag widgets by their header, resize them from the corner, add or remove them. Use the board menu (top left) to make one board per monitor. Each dashboard window remembers its board, monitor and size.
 - **Side widget**: the always-on-top strip. Timer on top (pick a time, or 🔒 to lock in on a task), then habits. Below that:
