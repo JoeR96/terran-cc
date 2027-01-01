@@ -26,7 +26,7 @@ Open **Terran CC Widget** (or run `tcc-desktop --widget`) for just the side widg
 
 - **Dashboard**: a snap grid of widgets. Click **Edit layout** to drag widgets by their header, resize them from the corner, add or remove them. Use the board menu (top left) to make one board per monitor. Each dashboard window remembers its board, monitor and size.
 - **Side widget**: a strip down the side. It sits behind other windows like any app until you pin it (📌 or Ctrl+T). Keys along the bottom switch between its pages:
-  - **Today**: the focus timer (pick a length, or ⋯ for more lengths and to name the task), a gauge for each habit (click to add one; **Edit amounts** to type, take off or weigh in), one box that adds a to-do or logs something you just did, today's to-dos, and rows for training, projects, OSRS and Claude. **All lists** opens the full tree of Me, Work, Tech and OSRS, where you drag to reorder.
+  - **Today**: the focus timer (pick a length, or ⋯ for more lengths and to name the task), a gauge for each habit (**−** and **+** take one off or add one; **Edit amounts** to type an amount or weigh in), one box that adds a to-do or logs something you just did, today's to-dos, and rows for training, projects, OSRS and Claude. **All lists** opens the full tree of Me, Work, Tech and OSRS, where you drag to reorder.
   - **Log**: what you finished, day by day.
   - **Vault**: your Obsidian notes.
   - **Theme** (the half circle): Ember, Terran, Gielinor or Ash. It is kept on this PC and only changes the side widget.

@@ -54,8 +54,9 @@
   const count = h => (checkbox(h) ? (h.value >= 1 ? 'Done' : 'To do') : h.kind === 'numeric' ? (h.value > 0 ? `${h.value}${h.unit || ''}` : 'Log it') : h.unit === 'ml' ? habitValue(h) : counterValue(h).replace(' ', ''))
   function tap(h) {
     if (h.kind === 'numeric') editing = true
-    else act.logHabit(h, checkbox(h) ? { toggle: true } : { delta: step(h) })
+    else act.logHabit(h, { toggle: true })
   }
+  const amount = h => `${step(h)}${h.unit ? ' ' + h.unit : ''}`
   const session = $derived(todaysTraining(db.training))
   const planNote = $derived(trainingNote(db.training?.sync, new Date(db.now * 1000)))
 </script>
@@ -66,6 +67,12 @@
     <button class="what" title="Open #{r.item.id}" onclick={() => onopen(r.item)}>{r.item.title}</button>
     <span class="dim">{r.group}</span>
   </div>
+{/snippet}
+
+{#snippet meter(h)}
+  {@const [on, total] = gauge(h)}
+  <span class="cells" aria-hidden="true">{#each { length: total } as _, i (i)}<i class:on={i < on}></i>{/each}</span>
+  <b>{count(h)}</b><span class="name">{name(h)}{h.pending ? ' ⟳' : ''}</span>
 {/snippet}
 
 <div class="page">
@@ -103,11 +110,17 @@
   {:else}
     <section class="gauges" aria-label="Habits">
       {#each db.habits as h (h.id)}
-        {@const [on, total] = gauge(h)}
-        <button class="plate gauge" title={h.kind ? describe(h) : h.name} aria-label="{h.kind === 'numeric' || checkbox(h) ? 'Log' : 'Add to'} {name(h)}, {count(h)}" onclick={() => tap(h)}>
-          <span class="cells" aria-hidden="true">{#each { length: total } as _, i (i)}<i class:on={i < on}></i>{/each}</span>
-          <b>{count(h)}</b><span class="name">{name(h)}{h.pending ? ' ⟳' : ''}</span>
-        </button>
+        {#if h.kind === 'numeric' || checkbox(h)}
+          <button class="plate gauge" title={h.kind ? describe(h) : h.name} aria-label="{checkbox(h) ? (h.value >= 1 ? 'Undo' : 'Log') : 'Type'} {name(h)}, {count(h)}" onclick={() => tap(h)}>{@render meter(h)}</button>
+        {:else}
+          <div class="plate gauge" title={h.kind ? describe(h) : h.name}>
+            {@render meter(h)}
+            <span class="pm">
+              <button class="key" aria-label="Take {amount(h)} off {name(h)}" title="Take off {amount(h)}" disabled={!(h.value > 0)} onclick={() => act.logHabit(h, { delta: -step(h) })}>−</button>
+              <button class="key" aria-label="Add {amount(h)} to {name(h)}" title="Add {amount(h)}" onclick={() => act.logHabit(h, { delta: step(h) })}>+</button>
+            </span>
+          </div>
+        {/if}
       {/each}
     </section>
     <div class="split under">
@@ -154,8 +167,11 @@
   .bars { height: 12px; margin-top: 12px; }
   .gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 10px; }
   .gauge { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 10px 10px 8px; color: var(--txt); }
-  .gauge:hover { background: var(--btn); }
-  .cells { align-self: stretch; display: flex; flex-direction: column-reverse; gap: 3px; height: 84px; }
+  button.gauge:hover { background: var(--btn); }
+  .pm { align-self: stretch; display: flex; gap: 6px; margin-top: auto; }
+  .pm button { flex: 1; height: 34px; padding: 0; font-size: 20px; line-height: 1; font-family: var(--font); }
+  .pm button:disabled { opacity: .4; }
+  .cells { align-self: stretch; display: flex; flex-direction: column-reverse; gap: 3px; flex: 1 1 64px; min-height: 64px; }
   .cells i { flex: 1; border-radius: min(2px, var(--r)); background: var(--segoff); }
   .cells i.on { background: var(--seg); }
   .gauge b { max-width: 100%; font-size: calc(18px * var(--big)); line-height: 1.05; font-weight: var(--w7); white-space: nowrap; }
