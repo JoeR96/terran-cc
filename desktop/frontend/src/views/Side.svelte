@@ -3,10 +3,12 @@
   import { shell, conn } from '../lib/api.js'
   import { dayLabel, mmss } from '../lib/format.js'
   import { REMOTE } from '../lib/strength.js'
-  import { todos } from '../lib/lists.js'
   import { loadShut, saveShut, flip } from '../lib/sections.js'
   import Timer from '../components/Timer.svelte'
-  import Tank from '../components/Tank.svelte'
+  import FocusPanel from '../components/FocusPanel.svelte'
+  import Today from '../components/Today.svelte'
+  import Log from '../components/Log.svelte'
+  import ThemePicker from '../components/ThemePicker.svelte'
   import Habits from '../components/Habits.svelte'
   import TodoTree from '../components/TodoTree.svelte'
   import Goals from '../components/Goals.svelte'
@@ -22,10 +24,12 @@
   import Section from '../components/Section.svelte'
   import { normalize, defaultLayout, closedPanels, reopen, LABELS } from '../lib/dock.js'
   import { route } from '../lib/route.svelte.js'
+  import { loadTheme, saveTheme, applyTheme } from '../lib/themes.js'
+  import '../fonts.css'
 
   // Wider than this, the widget is a dock of panels (to-dos first) with the
-  // timer and habits below it. Narrower, it all stacks in one scrolling
-  // column with the to-dos on top. Sections fold when you click their header.
+  // timer and habits below it. Narrower, it is the Console: one page at a
+  // time, with Today, Log, Vault and the theme list along the bottom.
   const WIDE = 560
   // Wider still, the timer and habits share one band.
   const WIDER = 1100
@@ -37,8 +41,8 @@
   const wide = $derived(width >= WIDE)
   const wider = $derived(width >= WIDER)
 
-  // A pomodoro or a lock-in countdown takes over the widget as a tank that
-  // drains, until it ends or is clicked. A plain countdown doesn't.
+  // A pomodoro or a lock-in countdown takes over the widget, with segments
+  // that go out, until it ends or is hidden. A plain countdown doesn't.
   let dismissed = $state(false)
   const t = $derived(db.timer)
   const locking = $derived(!!t && t.state !== 'idle' && (!!t.label || t.countdown === false))
@@ -79,7 +83,6 @@
   const fold = k => () => saveShut(disk, (shut = flip(shut, k)))
 
   // What a folded section still tells you.
-  const todayLeft = $derived(['irl', 'work', 'tech', 'osrs'].flatMap(c => todos(db.items, 'today', c)).filter(i => i.status !== 'done').length)
   const timerNote = $derived(t && t.state !== 'idle' ? `${mmss(t.remaining_s)}${t.state === 'paused' ? ' paused' : ''}` : '')
   // 99-Strength's habits show the streak themselves.
   const openHabitsNote = $derived(db.habitSource === REMOTE ? '' : `🔥${db.streak}`)
@@ -138,6 +141,15 @@
       localStorage.setItem('tcc.side.page', p)
     } catch {}
   }
+
+  let theme = $state(loadTheme(disk))
+  applyTheme(theme)
+  function setTheme(k) {
+    theme = k
+    saveTheme(disk, k)
+    applyTheme(k)
+  }
+  const PAGES = [['hud', 'Today'], ['log', 'Log'], ['notes', 'Vault']]
 </script>
 
 {#snippet dockPanel(key)}
@@ -186,9 +198,9 @@
   </span>
 {/snippet}
 
-{#snippet timerSection(compact = false)}
+{#snippet timerSection()}
   <Section title="Timer" open={isOpen('timer')} ontoggle={fold('timer')} aside={isOpen('timer') ? '' : timerNote}>
-    <Timer {compact} {onfull} />
+    <Timer {onfull} />
   </Section>
 {/snippet}
 
@@ -207,10 +219,12 @@
       {#if conn().shell}
         <button class="ghost nodrag pin" class:on={onTop} title={onTop ? 'Always on top (Ctrl+T to turn off)' : 'Not on top (Ctrl+T to pin)'} onclick={setTop}>📌</button>
       {/if}
-      <span class="pagetabs nodrag">
-        <button class="ghost" class:on={page === 'hud'} onclick={() => setPage('hud')}>HUD</button>
-        <button class="ghost" class:on={page === 'notes'} title="Your Obsidian vault" onclick={() => setPage('notes')}>Vault</button>
-      </span>
+      {#if wide}
+        <span class="pagetabs nodrag">
+          <button class="ghost" class:on={page !== 'notes' && page !== 'themes'} onclick={() => setPage('hud')}>HUD</button>
+          <button class="ghost" class:on={page === 'notes'} title="Your Obsidian vault" onclick={() => setPage('notes')}>Vault</button>
+        </span>
+      {/if}
     </span>
     <span class="nodrag btns">
       <button class="ghost" title="Menu" onclick={() => (menu = !menu)}>⋯</button>
@@ -226,6 +240,7 @@
       {#if conn().shell}
         <button class="ghost" onclick={setTop}>{onTop ? '✓ ' : ''}Always on top <span class="faint">Ctrl+T</span></button>
       {/if}
+      <button class="ghost" onclick={() => { setPage('themes'); menu = false }}>Change theme</button>
       {#each closedPanels(layout) as p}
         <button class="ghost" onclick={() => { setLayout(reopen(layout, p)); menu = false }}>Show the {LABELS[p]} panel</button>
       {/each}
@@ -233,10 +248,12 @@
     </div>
   {/if}
 
-  {#if locking && !dismissed && page === 'hud'}
-    <Tank {t} onclick={() => (dismissed = true)} />
+  {#if page === 'themes'}
+    <ThemePicker value={theme} onpick={setTheme} />
   {:else if page === 'notes'}
     <div class="vaultpage"><Vault /></div>
+  {:else if locking && !dismissed && (wide || page === 'hud')}
+    <FocusPanel {t} onhide={() => (dismissed = true)} />
   {:else if wider}
     <div class="body wide">
       <Dock {layout} panel={dockPanel} onchange={setLayout} />
@@ -251,35 +268,43 @@
       {@render timerSection()}
       {@render habitsSection(true)}
     </div>
-  {:else}
-    <div class="body">
-      <Section title="To-dos" open={isOpen('todos')} ontoggle={fold('todos')} aside={isOpen('todos') ? '' : `${todayLeft} today`}>
-        <TodoTree onopen={openItem} />
-      </Section>
-      {@render timerSection(true)}
-      {@render habitsSection()}
-      {#if db.training}
-        <Section title="Training" open={isOpen('training')} ontoggle={fold('training')}><Training /></Section>
+  {:else if page === 'log'}
+    <Log onopen={openItem} />
+  {:else if page === 'projects'}
+    <div class="panelpage">
+      <div class="panelhead"><h1>Projects and OSRS</h1>{@render projectTools()}</div>
+      {#if midSplit}
+        <Split key="mid" dir="col" defaults={[45, 55]} panes={[goalsPane, osrsPane]} />
+      {:else if mid === 'osrs'}
+        {@render osrsPane()}
+      {:else}
+        {@render goalsPane()}
       {/if}
-      <Section title="Projects" fill open={isOpen('projects')} ontoggle={fold('projects')} tools={projectTools}>
-        {#if midSplit}
-          <Split key="mid" dir="col" defaults={[45, 55]} panes={[goalsPane, osrsPane]} />
-        {:else if mid === 'osrs'}
-          {@render osrsPane()}
-        {:else}
-          {@render goalsPane()}
-        {/if}
-      </Section>
-      <Section title="Assistant" fill open={isOpen('assistant')} ontoggle={fold('assistant')} tools={assistantTools}>
-        {#if boxSplit}
-          <Split key="box" dir="col" defaults={[70, 30]} panes={[claudePane, scratchPane]} />
-        {:else if tab === 'notes'}
-          {@render scratchPane()}
-        {:else}
-          {@render claudePane()}
-        {/if}
-      </Section>
     </div>
+  {:else if page === 'claude'}
+    <div class="panelpage">
+      <div class="panelhead"><h1>Assistant</h1>{@render assistantTools()}</div>
+      {#if boxSplit}
+        <Split key="box" dir="col" defaults={[70, 30]} panes={[claudePane, scratchPane]} />
+      {:else if tab === 'notes'}
+        {@render scratchPane()}
+      {:else}
+        {@render claudePane()}
+      {/if}
+    </div>
+  {:else}
+    <Today onopen={openItem} onpage={setPage} onfocus={onfull} />
+  {/if}
+
+  {#if !wide}
+    <nav aria-label="Pages">
+      {#each PAGES as [k, name] (k)}
+        <button class="key" class:on={page === k} aria-current={page === k ? 'page' : undefined} onclick={() => setPage(k)}>{name}</button>
+      {/each}
+      <button class="key theme" class:on={page === 'themes'} aria-label="Change theme" title="Change theme" onclick={() => setPage('themes')}>
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" /></svg>
+      </button>
+    </nav>
   {/if}
 </div>
 
@@ -294,8 +319,7 @@
   .pin.on { filter: none; opacity: 1; }
   .menu { display: flex; flex-direction: column; background: var(--panel-2); border-bottom: 1px solid var(--line); padding: 4px; }
   .menu button { text-align: left; color: var(--text); }
-  .body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-  .body.wide { display: flex; flex-direction: column; overflow: hidden; }
+  .body.wide { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   .col { flex: 1; min-height: 0; overflow-y: auto; background: var(--bg); border-radius: 7px; padding: 8px 10px; }
   .col.term { padding: 4px; overflow: hidden; display: flex; }
   .band { display: flex; flex: none; align-items: flex-start; border-top: 1px solid var(--line); }
@@ -305,6 +329,19 @@
   .pagetabs button { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; font-weight: 600; padding: 0 8px; }
   .pagetabs button.on { color: var(--text); background: var(--btn); }
   .vaultpage { flex: 1; min-height: 0; }
+  .panelpage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 14px; }
+  .panelhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .panelhead h1 { margin: 0; font: var(--w6) calc(18px * var(--big)) / 1.3 var(--face); color: var(--head); }
+  nav { flex: none; display: flex; gap: 6px; padding: 8px 14px 12px; background: var(--well); }
+  nav button { flex: 1; height: 56px; font: var(--w6) calc(18px * var(--big)) / 1 var(--face); }
+  nav .theme { flex: none; width: 56px; display: grid; place-items: center; padding: 0; }
+  .sw :global(.plate) { background: var(--plate); color: var(--txt); border-radius: var(--r); box-shadow: var(--edge); clip-path: var(--clip); }
+  .sw :global(.key) { background: var(--key); color: var(--onkey); border-radius: var(--rs); }
+  .sw :global(.key:hover) { background: var(--btn-hover); color: var(--txt); }
+  .sw :global(.key.on) { background: var(--sel); color: var(--onsel); }
+  .sw :global(.act) { background: var(--act); color: var(--onact); border-radius: var(--rs); font-weight: var(--w7); }
+  .sw :global(.act:hover) { background: var(--act); filter: brightness(1.08); }
+  .sw :global(button:focus-visible) { outline: 2px solid var(--txt); outline-offset: -2px; }
   .tabs { display: flex; gap: 2px; flex: none; }
   .tabs button { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; font-weight: 600; padding: 1px 6px; }
   .tabs button.on { color: var(--text); background: var(--btn); }

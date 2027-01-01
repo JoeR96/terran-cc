@@ -12,13 +12,16 @@
   let dead = false
   let status = $state('connecting…')
 
-  // Windows Terminal "Campbell", like the rest of the app.
-  const theme = {
-    background: '#0c0c0c', foreground: '#cccccc', cursor: '#fb7e14', cursorAccent: '#0c0c0c',
-    selectionBackground: '#383838',
+  // Windows Terminal "Campbell" colours on the window's own background: the
+  // terminal draws on a canvas, so it is told when the theme changes.
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim()
+  const colours = () => ({
+    background: css('--bg'), foreground: css('--text'), cursor: css('--accent'), cursorAccent: css('--bg'),
+    selectionBackground: '#585858',
     black: '#0c0c0c', red: '#c50f1f', green: '#13a10e', yellow: '#c19c00', blue: '#0037da', magenta: '#881798', cyan: '#3a96dd', white: '#cccccc',
     brightBlack: '#767676', brightRed: '#e74856', brightGreen: '#16c60c', brightYellow: '#f9f1a5', brightBlue: '#3b78ff', brightMagenta: '#b4009e', brightCyan: '#61d6d6', brightWhite: '#f2f2f2',
-  }
+  })
+  const recolour = () => term && (term.options.theme = colours())
 
   const send = m => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m))
   const sendSize = () => term && send({ t: 'r', c: term.cols, r: term.rows })
@@ -42,7 +45,7 @@
 
   onMount(() => {
     term = new Terminal({
-      theme,
+      theme: colours(),
       fontFamily: '"CaskaydiaCove NF", "CaskaydiaCove Nerd Font", "Cascadia Code", Consolas, monospace',
       fontSize: 12,
       cursorBlink: true,
@@ -60,11 +63,13 @@
       } catch {}
     })
     observer.observe(host)
+    document.documentElement.addEventListener('tcc:theme', recolour)
     connect()
   })
 
   onDestroy(() => {
     dead = true
+    document.documentElement.removeEventListener('tcc:theme', recolour)
     clearTimeout(retry)
     observer?.disconnect()
     ws?.close()
@@ -79,7 +84,7 @@
 
 <style>
   .claude { position: relative; flex: 1; width: 100%; min-width: 0; height: 100%; min-height: 0; display: flex; }
-  .term { flex: 1; min-width: 0; min-height: 0; background: #0c0c0c; border-radius: 4px; padding: 4px; }
+  .term { flex: 1; min-width: 0; min-height: 0; background: var(--bg); border-radius: 4px; padding: 4px; }
   .term :global(.xterm) { height: 100%; }
   .st { position: absolute; right: 8px; bottom: 6px; font-size: 10px; }
 </style>
