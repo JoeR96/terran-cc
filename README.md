@@ -25,11 +25,13 @@ Open **Terran CC** from the Start Menu (or run `tcc-desktop`). It starts the ser
 Open **Terran CC Widget** (or run `tcc-desktop --widget`) for just the side widget. This is what starts when you sign in. Opening Terran CC or clicking the tray icon later brings back your dashboard and pop-outs where you left them.
 
 - **Dashboard**: a snap grid of widgets. Click **Edit layout** to drag widgets by their header, resize them from the corner, add or remove them. Use the board menu (top left) to make one board per monitor. Each dashboard window remembers its board, monitor and size.
-- **Side widget**: a strip down the side. It sits behind other windows like any app until you pin it (📌 or Ctrl+T). To-dos on top, then the timer (pick a time, or 🔒 to lock in on a task), habits, training, projects and the assistant. Click a section's header to fold it to one line; it stays folded after a restart. A pomodoro (`tcc timer toggle`) or a lock-in fills the whole widget with a tank that drains as the time runs out; click it to get the widget back, and ⤢ to show the tank again. In the sections:
-  - **To-dos**: a tree of Me, Work and OSRS by section, with sub to-dos. Drag to reorder or move between sections.
-  - **Goals**: project tickets set for today, this week or this month.
-  - **All projects**: a project › feature › ticket tree. Drag to reorder projects or refile tickets.
-  - **Assistant**: a chat box.
+- **Side widget**: a strip down the side. It sits behind other windows like any app until you pin it (📌 or Ctrl+T). Keys along the bottom switch between its pages:
+  - **Today**: the focus timer (pick a length, or ⋯ for more lengths and to name the task), a gauge for each habit (click to add one; **Edit amounts** to type, take off or weigh in), one box that adds a to-do or logs something you just did, today's to-dos, and rows for training, projects, OSRS and Claude. **All lists** opens the full tree of Me, Work, Tech and OSRS, where you drag to reorder.
+  - **Log**: what you finished, day by day.
+  - **Vault**: your Obsidian notes.
+  - **Theme** (the half circle): Ember, Terran, Gielinor or Ash. It is kept on this PC and only changes the side widget.
+
+  A pomodoro (`tcc timer toggle`) or a focus session fills the widget with segments that go out as the time runs down. **Hide** brings the rest back while it runs, and **Full** shows it again.
 
   Made wider than 560 px, the panels sit in columns, to-dos first, with the timer and habits below them.
 - **Assistant**: a chat box with a model in the loop, using OpenCode Go. Tell it things like "idea for bonanza: exploding barrels" or "osrs short term: prep for raids s4". It changes to-dos, tickets, habits and the timer through the same API as the app, and lists what it did.
