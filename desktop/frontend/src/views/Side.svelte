@@ -7,14 +7,13 @@
   import Timer from '../components/Timer.svelte'
   import FocusPanel from '../components/FocusPanel.svelte'
   import Today from '../components/Today.svelte'
-  import Log from '../components/Log.svelte'
   import ThemePicker from '../components/ThemePicker.svelte'
   import Habits from '../components/Habits.svelte'
   import TodoTree from '../components/TodoTree.svelte'
   import Goals from '../components/Goals.svelte'
   import ProjectTree from '../components/ProjectTree.svelte'
   import ItemDrawer from '../components/ItemDrawer.svelte'
-  import Claude from '../components/Claude.svelte'
+  import Terminal from '../components/Terminal.svelte'
   import Notes from '../components/Notes.svelte'
   import Vault from '../components/Vault.svelte'
   import OsrsView from '../components/OsrsView.svelte'
@@ -29,7 +28,7 @@
 
   // Wider than this, the widget is a dock of panels (to-dos first) with the
   // timer and habits below it. Narrower, it is the Console: one page at a
-  // time, with Today, Log, Vault and the theme list along the bottom.
+  // time, with Today, Vault and the theme list along the bottom.
   const WIDE = 560
   // Wider still, the timer and habits share one band.
   const WIDER = 1100
@@ -59,7 +58,7 @@
   const openItem = it => (drawer = it.id)
   // Ctrl+T toggles always-on-top while the widget has focus.
   function onKey(e) {
-    // Inside Claude's terminal, keys belong to Claude.
+    // Inside a terminal, keys belong to it.
     if (e.target?.closest?.('.xterm')) return
     if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 't') {
       e.preventDefault()
@@ -149,7 +148,7 @@
     saveTheme(disk, k)
     applyTheme(k)
   }
-  const PAGES = [['hud', 'Today'], ['log', 'Log'], ['notes', 'Vault']]
+  const PAGES = [['hud', 'Today'], ['notes', 'Vault']]
 </script>
 
 {#snippet dockPanel(key)}
@@ -160,7 +159,7 @@
   {:else if key === 'osrs'}
     <div class="col"><OsrsView onopen={openItem} /></div>
   {:else if key === 'claude'}
-    <div class="col term"><Claude /></div>
+    {@render claudePane()}
   {:else if key === 'scratch'}
     <div class="col"><Notes /></div>
   {:else if key === 'training'}
@@ -175,7 +174,9 @@
   </div>
 {/snippet}
 {#snippet osrsPane()}<div class="col"><OsrsView onopen={openItem} /></div>{/snippet}
-{#snippet claudePane()}<div class="col term"><Claude /></div>{/snippet}
+{#snippet claudeTerm()}<div class="col term"><Terminal /></div>{/snippet}
+{#snippet shellTerm()}<div class="col term" role="region" aria-label="Terminal"><Terminal kind="shell" /></div>{/snippet}
+{#snippet claudePane()}<Split key="claude" dir="col" defaults={[70, 30]} panes={[claudeTerm, shellTerm]} />{/snippet}
 {#snippet scratchPane()}<div class="col"><Notes /></div>{/snippet}
 
 {#snippet projectTools()}
@@ -268,8 +269,6 @@
       {@render timerSection()}
       {@render habitsSection(true)}
     </div>
-  {:else if page === 'log'}
-    <Log onopen={openItem} />
   {:else if page === 'projects'}
     <div class="panelpage">
       <div class="panelhead"><h1>Projects and OSRS</h1>{@render projectTools()}</div>

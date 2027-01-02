@@ -350,38 +350,46 @@ func (p *pipeProc) Resize(int, int) error                { return nil }
 func (p *pipeProc) Wait(context.Context) (uint32, error) { select {} }
 func (p *pipeProc) Close() error                         { return p.w.Close() }
 
-func TestTerminalWebsocket(t *testing.T) {
-	sess := term.New(func(cols, rows int, again bool) (term.Proc, error) {
-		r, w := io.Pipe()
-		go w.Write([]byte("Welcome to Claude Code\r\n"))
-		return &pipeProc{r, w}, nil
-	})
-	e := setupWith(t, WithTerminal(sess))
+func TestTerminalWebsockets(t *testing.T) {
+	sess := func(name string) *term.Session {
+		return term.New(name, func(cols, rows int, again bool) (term.Proc, error) {
+			r, w := io.Pipe()
+			go w.Write([]byte("Welcome to " + name + "\r\n"))
+			return &pipeProc{r, w}, nil
+		})
+	}
+	e := setupWith(t, WithTerminal(sess("Claude Code")), WithShell(sess("PowerShell")))
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if _, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(e.srv.URL, "http")+"/api/term", nil); err == nil {
-		t.Fatal("no token should be refused")
-	}
-	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(e.srv.URL, "http")+"/api/term?token="+tok, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.CloseNow()
-	read := func(want string) {
-		t.Helper()
-		var got string
-		for !strings.Contains(got, want) {
-			_, b, err := c.Read(ctx)
-			if err != nil {
-				t.Fatalf("waiting for %q, got %q: %v", want, got, err)
-			}
-			got += string(b)
+	for path, name := range map[string]string{"/api/term": "Claude Code", "/api/term/shell": "PowerShell"} {
+		url := "ws" + strings.TrimPrefix(e.srv.URL, "http") + path
+		if _, _, err := websocket.Dial(ctx, url, nil); err == nil {
+			t.Fatalf("%s: no token should be refused", path)
 		}
+		if _, _, err := websocket.Dial(ctx, url+"?token=wrong", nil); err == nil {
+			t.Fatalf("%s: a wrong token should be refused", path)
+		}
+		c, _, err := websocket.Dial(ctx, url+"?token="+tok, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.CloseNow()
+		read := func(want string) {
+			t.Helper()
+			var got string
+			for !strings.Contains(got, want) {
+				_, b, err := c.Read(ctx)
+				if err != nil {
+					t.Fatalf("waiting for %q, got %q: %v", want, got, err)
+				}
+				got += string(b)
+			}
+		}
+		read("Welcome to " + name)
+		c.Write(ctx, websocket.MessageText, []byte(`{"t":"i","d":"hi"}`))
+		read("echo:hi")
+		c.Write(ctx, websocket.MessageText, []byte(`{"t":"r","c":120,"r":40}`))
 	}
-	read("Welcome")
-	c.Write(ctx, websocket.MessageText, []byte(`{"t":"i","d":"hi"}`))
-	read("echo:hi")
-	c.Write(ctx, websocket.MessageText, []byte(`{"t":"r","c":120,"r":40}`))
 }
 
 func TestVaultSearchAndRead(t *testing.T) {

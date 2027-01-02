@@ -1,5 +1,5 @@
 // Logic behind the side widget's Console pages.
-import { dayLabel, isoDate } from './format.js'
+import { isoDate } from './format.js'
 import { todoTree } from './lists.js'
 import { work, dayView } from './training.js'
 
@@ -20,18 +20,6 @@ export function flatTodos(items, when, today = isoDate(new Date())) {
   }
   for (const c of CONTEXTS) walk(todoTree(items, when, c, today), 0, GROUP[c])
   return out
-}
-
-// doneLog groups what got finished by day, newest first:
-// [{day, label, items}]. It covers the last `days` days that have anything.
-export function doneLog(items, { today = isoDate(new Date()), days = 14 } = {}) {
-  const by = new Map()
-  for (const it of items.filter(i => i.status === 'done' && i.done_at).sort((a, b) => new Date(b.done_at) - new Date(a.done_at))) {
-    const day = isoDate(new Date(it.done_at))
-    if (!by.has(day)) by.set(day, [])
-    by.get(day).push(it)
-  }
-  return [...by].slice(0, days).map(([day, list]) => ({ day, label: day === today ? 'Today' : dayLabel(new Date(day + 'T12:00')), items: list }))
 }
 
 const MOST = 12

@@ -13,12 +13,20 @@ import (
 // WithTerminal serves the side widget's Claude session over /api/term.
 func WithTerminal(t *term.Session) Option { return func(s *server) { s.term = t } }
 
-// termRoutes: GET /api/term is a websocket. The server sends the session's
+// WithShell serves the side widget's command terminal over /api/term/shell.
+func WithShell(t *term.Session) Option { return func(s *server) { s.shell = t } }
+
+// termRoutes: GET /api/term and /api/term/shell are websockets. The server sends the session's
 // output as binary frames (scrollback first); the client sends JSON text
 // frames: {"t":"i","d":"..."} to type, {"t":"r","c":cols,"r":rows} to resize.
 func (s *server) termRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/term", func(w http.ResponseWriter, r *http.Request) {
-		if s.term == nil {
+	mux.HandleFunc("GET /api/term", serveTerm(s.term))
+	mux.HandleFunc("GET /api/term/shell", serveTerm(s.shell))
+}
+
+func serveTerm(sess *term.Session) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if sess == nil {
 			writeJSON(w, 503, map[string]string{"error": "no terminal in this tccd"})
 			return
 		}
@@ -33,12 +41,12 @@ func (s *server) termRoutes(mux *http.ServeMux) {
 		defer cancel()
 		defer c.CloseNow()
 
-		out, stop := s.term.Subscribe()
+		out, stop := sess.Subscribe()
 		defer stop()
-		if b := s.term.Scrollback(); len(b) > 0 {
+		if b := sess.Scrollback(); len(b) > 0 {
 			c.Write(ctx, websocket.MessageBinary, b)
 		}
-		if err := s.term.Ensure(); err != nil {
+		if err := sess.Ensure(); err != nil {
 			c.Write(ctx, websocket.MessageBinary, []byte("\r\n\x1b[31m"+err.Error()+"\x1b[0m\r\n"))
 		}
 		go func() {
@@ -70,10 +78,10 @@ func (s *server) termRoutes(mux *http.ServeMux) {
 			}
 			switch m.T {
 			case "i":
-				s.term.Input([]byte(m.D))
+				sess.Input([]byte(m.D))
 			case "r":
-				s.term.Resize(m.Cols, m.Rows)
+				sess.Resize(m.Cols, m.Rows)
 			}
 		}
-	})
+	}
 }

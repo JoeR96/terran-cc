@@ -72,7 +72,7 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 func TestSessionReplaysAndBroadcasts(t *testing.T) {
 	var procs []*fakeProc
 	var resumed []bool
-	s := New(func(cols, rows int, resume bool) (Proc, error) {
+	s := New("Claude", func(cols, rows int, resume bool) (Proc, error) {
 		p := newFake()
 		procs = append(procs, p)
 		resumed = append(resumed, resume)
@@ -109,7 +109,7 @@ func TestSessionReplaysAndBroadcasts(t *testing.T) {
 	// When Claude exits, the next keypress starts it again, resuming.
 	procs[0].exit()
 	waitFor(t, "exit noticed", func() bool { return !s.Running() })
-	if !strings.Contains(string(s.Scrollback()), "exited") {
+	if !strings.Contains(string(s.Scrollback()), "[Claude exited.") {
 		t.Fatalf("no exit notice in %q", s.Scrollback())
 	}
 	s.Input([]byte("\r"))
@@ -123,7 +123,7 @@ func TestSessionReplaysAndBroadcasts(t *testing.T) {
 }
 
 func TestScrollbackIsCapped(t *testing.T) {
-	s := New(nil)
+	s := New("Claude", nil)
 	s.append([]byte(strings.Repeat("x", maxScrollback+500)))
 	if len(s.Scrollback()) != maxScrollback {
 		t.Fatalf("scrollback %d", len(s.Scrollback()))

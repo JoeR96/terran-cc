@@ -5,8 +5,10 @@
   import '@xterm/xterm/css/xterm.css'
   import { termURL } from '../lib/api.js'
 
-  // Claude Code, live. tccd runs the one session and keeps it going; this
-  // only shows it, so closing the widget or the app never ends it.
+  // A live terminal: Claude Code, or a shell for commands. tccd runs one of
+  // each and keeps it going; this only shows it, so closing the widget or the
+  // app never ends it.
+  let { kind = 'claude' } = $props()
   let host
   let term, fit, ws, retry, observer
   let dead = false
@@ -27,7 +29,7 @@
   const sendSize = () => term && send({ t: 'r', c: term.cols, r: term.rows })
 
   function connect() {
-    ws = new WebSocket(termURL())
+    ws = new WebSocket(termURL(kind))
     ws.binaryType = 'arraybuffer'
     ws.onopen = () => {
       status = ''
@@ -47,7 +49,7 @@
     term = new Terminal({
       theme: colours(),
       fontFamily: '"CaskaydiaCove NF", "CaskaydiaCove Nerd Font", "Cascadia Code", Consolas, monospace',
-      fontSize: 12,
+      fontSize: kind === 'shell' ? 11 : 12,
       cursorBlink: true,
       scrollback: 5000,
       allowProposedApi: true,
@@ -55,6 +57,15 @@
     fit = new FitAddon()
     term.loadAddon(fit)
     term.open(host)
+    // With text selected, Ctrl+C copies it instead of stopping the command.
+    if (kind === 'shell')
+      term.attachCustomKeyEventHandler(e => {
+        if (e.type !== 'keydown' || !e.ctrlKey || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'c' || !term.hasSelection()) return true
+        e.preventDefault()
+        navigator.clipboard.writeText(term.getSelection()).catch(() => {})
+        term.clearSelection()
+        return false
+      })
     term.onData(d => send({ t: 'i', d }))
     observer = new ResizeObserver(() => {
       try {
@@ -77,13 +88,13 @@
   })
 </script>
 
-<div class="claude">
+<div class="wrap">
   <div class="term" bind:this={host}></div>
   {#if status}<div class="st faint">{status}</div>{/if}
 </div>
 
 <style>
-  .claude { position: relative; flex: 1; width: 100%; min-width: 0; height: 100%; min-height: 0; display: flex; }
+  .wrap { position: relative; flex: 1; width: 100%; min-width: 0; height: 100%; min-height: 0; display: flex; }
   .term { flex: 1; min-width: 0; min-height: 0; background: var(--bg); border-radius: 4px; padding: 4px; }
   .term :global(.xterm) { height: 100%; }
   .st { position: absolute; right: 8px; bottom: 6px; font-size: 10px; }

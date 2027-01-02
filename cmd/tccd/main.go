@@ -115,8 +115,11 @@ func run() (err error) {
 	if err := term.SetupDir(assistDir); err != nil {
 		log.Printf("assistant folder: %v", err)
 	}
-	claude := term.New(term.ClaudeStarter(assistDir))
+	claude := term.New("Claude", term.ClaudeStarter(assistDir))
 	defer claude.Close()
+	// The command terminal under it, kept alive the same way.
+	sh := term.New("PowerShell", term.ShellStarter())
+	defer sh.Close()
 	// Habits come from 99-Strength once "tcc strength connect" has run. The
 	// token is kept in Windows Credential Manager, never in tcc.db.
 	remote, err := strength.New(strength.Options{
@@ -129,7 +132,7 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Handler: api.New(svc, tm, bus, token, home, api.WithShutdown(stop), api.WithTerminal(claude), api.WithOSRS(tracker, ""), api.WithVault(vaultDir()), api.WithStrength(remote)), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: api.New(svc, tm, bus, token, home, api.WithShutdown(stop), api.WithTerminal(claude), api.WithShell(sh), api.WithOSRS(tracker, ""), api.WithVault(vaultDir()), api.WithStrength(remote)), ReadHeaderTimeout: 10 * time.Second}
 	go tracker.Run(ctx)
 	go remote.Run(ctx)
 	go remote.Live(ctx) // 99-Strength's change stream, or version polling
