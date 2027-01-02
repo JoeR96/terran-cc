@@ -22,8 +22,8 @@ func ClaudeStarter(dir string) Starter {
 			}
 		}
 		cmd := fmt.Sprintf("%q", exe)
-		if again || hasConversation(dir) {
-			cmd += " --continue"
+		if id := lastConversation(dir); id != "" {
+			cmd += " --resume " + id
 		}
 		return conpty.Start(cmd, conpty.ConPtyDimensions(cols, rows), conpty.ConPtyWorkDir(dir), conpty.ConPtyEnv(cleanEnv(os.Environ())))
 	}
