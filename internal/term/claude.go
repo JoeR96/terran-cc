@@ -1,10 +1,14 @@
 package term
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // claudeMD tells the assistant session what it is for. Written once; Joe
@@ -77,19 +81,57 @@ func SetupDir(dir string) error {
 
 var nonWord = regexp.MustCompile(`[^A-Za-z0-9]`)
 
-// hasConversation reports whether Claude Code has a saved conversation for
-// dir, so the session can continue it rather than start fresh.
-func hasConversation(dir string) bool {
+// lastConversation is the id of the newest Claude Code conversation in dir
+// that was last used in a terminal, or "". Other Claude apps save theirs in
+// the same place, so "claude --continue" could open one of those instead.
+func lastConversation(dir string) string {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return false
+		return ""
 	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {
-		return false
+		return ""
 	}
-	m, _ := filepath.Glob(filepath.Join(home, ".claude", "projects", nonWord.ReplaceAllString(abs, "-"), "*.jsonl"))
-	return len(m) > 0
+	files, _ := filepath.Glob(filepath.Join(home, ".claude", "projects", nonWord.ReplaceAllString(abs, "-"), "*.jsonl"))
+	return newestTerminal(files)
+}
+
+func newestTerminal(files []string) string {
+	id, when := "", time.Time{}
+	for _, f := range files {
+		st, err := os.Stat(f)
+		if err != nil || !st.ModTime().After(when) || lastEntrypoint(f, st.Size()) != "cli" {
+			continue
+		}
+		id, when = strings.TrimSuffix(filepath.Base(f), ".jsonl"), st.ModTime()
+	}
+	return id
+}
+
+// lastEntrypoint is the kind of app that last wrote to a transcript: "cli"
+// is a terminal. Only the end is read, as transcripts can be large.
+func lastEntrypoint(path string, size int64) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	const tail = 1 << 20
+	if size > tail {
+		f.Seek(-tail, io.SeekEnd)
+	}
+	b, _ := io.ReadAll(f)
+	lines := bytes.Split(b, []byte("\n"))
+	for i := len(lines) - 1; i >= 0; i-- {
+		var l struct {
+			Entrypoint string `json:"entrypoint"`
+		}
+		if json.Unmarshal(lines[i], &l) == nil && l.Entrypoint != "" {
+			return l.Entrypoint
+		}
+	}
+	return ""
 }
 
 // cleanEnv is the environment for the session's claude: tccd's own, minus

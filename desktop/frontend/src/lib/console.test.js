@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { flatTodos, doneLog, gauge, drained, todaysTraining } from './console.js'
+import { flatTodos, gauge, drained, todaysTraining } from './console.js'
 
 const at = (d, h) => new Date(`${d}T${h}:00`).toISOString()
 const it_ = (id, o = {}) => ({ id, title: 't' + id, status: 'backlog', when: 'today', context: 'irl', position: 0, parent_id: null, project_id: null, ...o })
@@ -13,19 +13,6 @@ describe('flatTodos', () => {
     const rows = flatTodos([it_(1, { status: 'done', done_at: at('2027-01-01', '09:00') }), it_(2, { parent_id: 1 })], 'today', '2027-01-01')
     expect(rows.map(r => [r.item.id, r.depth])).toEqual([[2, 0]])
   })
-})
-
-describe('doneLog', () => {
-  const items = [
-    it_(1, { status: 'done', done_at: at('2026-12-31', '21:30') }),
-    it_(2, { status: 'done', done_at: at('2027-01-01', '08:40') }),
-    it_(3, { status: 'done', done_at: at('2027-01-01', '10:15') }),
-    it_(4), it_(5, { status: 'done', done_at: null }),
-  ]
-  it('groups by day, newest first', () => {
-    expect(doneLog(items, { today: '2027-01-01' }).map(d => [d.label, d.items.map(i => i.id)])).toEqual([['Today', [3, 2]], ['Thu 31 Dec', [1]]])
-  })
-  it('stops after the days asked for', () => expect(doneLog(items, { today: '2027-01-01', days: 1 })).toHaveLength(1))
 })
 
 describe('gauge', () => {

@@ -1,5 +1,5 @@
-// Package term keeps one long-lived terminal program (Claude Code) running
-// for the side widget: it holds the process, its scrollback and every
+// Package term keeps long-lived terminal programs (Claude Code, a shell)
+// running for the side widget, one in each Session: it holds the process, its scrollback and every
 // connected viewer, so closing a window never ends the session.
 package term
 
@@ -7,6 +7,7 @@ import (
 	"context"
 	"io"
 	"sync"
+	"time"
 )
 
 // Proc is a program attached to a pseudo-terminal.
@@ -23,10 +24,9 @@ type Starter func(cols, rows int, again bool) (Proc, error)
 
 const maxScrollback = 512 << 10
 
-const exitNotice = "\r\n\x1b[33m[Claude exited. Press any key to start it again.]\x1b[0m\r\n"
-
 // Session is the one running program plus what it has printed.
 type Session struct {
+	name  string
 	start Starter
 
 	mu      sync.Mutex
@@ -39,8 +39,9 @@ type Session struct {
 	closed  bool
 }
 
-func New(start Starter) *Session {
-	return &Session{start: start, cols: 100, rows: 30, subs: map[chan []byte]struct{}{}}
+// New makes a session. name is what it is called when it exits: "Claude".
+func New(name string, start Starter) *Session {
+	return &Session{name: name, start: start, cols: 100, rows: 30, subs: map[chan []byte]struct{}{}}
 }
 
 // Ensure starts the program if it isn't running.
@@ -63,9 +64,9 @@ func (s *Session) ensureLocked() error {
 	return nil
 }
 
-// pump copies the program's output to the scrollback and the viewers, and
-// notices when it exits.
+// pump copies the program's output to the scrollback and the viewers.
 func (s *Session) pump(p Proc) {
+	go s.watch(p)
 	b := make([]byte, 32<<10)
 	for {
 		n, err := p.Read(b)
@@ -73,21 +74,47 @@ func (s *Session) pump(p Proc) {
 			s.append(append([]byte(nil), b[:n]...))
 		}
 		if err != nil {
-			break
+			return
 		}
 	}
+}
+
+// lastWords is how long an exited program's final output gets to arrive.
+const lastWords = 100 * time.Millisecond
+
+// watch notices when the program exits. Windows keeps a pseudo-terminal's
+// output open after that, so reading it never ends until it is closed here.
+func (s *Session) watch(p Proc) {
 	p.Wait(context.Background())
+	time.Sleep(lastWords)
 	s.mu.Lock()
-	if s.proc == p {
-		s.proc = nil
+	ours := s.takeLocked(p)
+	if ours {
+		s.appendLocked([]byte("\r\n\x1b[33m[" + s.name + " exited. Press any key to start it again.]\x1b[0m\r\n"))
 	}
 	s.mu.Unlock()
-	s.append([]byte(exitNotice))
+	if ours {
+		p.Close()
+	}
+}
+
+// takeLocked drops p as the running program. Only the caller that gets true
+// closes it, so it is closed once.
+func (s *Session) takeLocked(p Proc) bool {
+	if p == nil || s.proc != p {
+		return false
+	}
+	s.proc = nil
+	return true
 }
 
 func (s *Session) append(b []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.appendLocked(b)
+}
+
+func (s *Session) appendLocked(b []byte) {
 	s.buf = append(s.buf, b...)
 	if over := len(s.buf) - maxScrollback; over > 0 {
 		s.buf = append([]byte(nil), s.buf[over:]...)
@@ -95,7 +122,7 @@ func (s *Session) append(b []byte) {
 	for ch := range s.subs {
 		select {
 		case ch <- b:
-		default: // a stalled viewer misses output rather than stalling Claude
+		default: // a stalled viewer misses output rather than stalling the program
 		}
 	}
 }
@@ -157,8 +184,9 @@ func (s *Session) Close() {
 	s.mu.Lock()
 	s.closed = true
 	p := s.proc
+	ours := s.takeLocked(p)
 	s.mu.Unlock()
-	if p != nil {
+	if ours {
 		p.Close()
 	}
 }

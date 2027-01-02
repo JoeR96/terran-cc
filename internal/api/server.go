@@ -25,7 +25,7 @@ import (
 )
 
 // Version is a var so tests can build an "older" tccd with -ldflags -X.
-var Version = "0.16.0"
+var Version = "0.17.0"
 
 // TimerConfigKey is the settings key the timer config is persisted under.
 const TimerConfigKey = "timer.config"
@@ -40,7 +40,8 @@ type server struct {
 	osrs     *osrs.Service
 	wiki     string
 	vault    string
-	term     *term.Session
+	term     *term.Session // Claude
+	shell    *term.Session
 	osrsSync sync.Mutex
 	strength *strength.Service
 }
@@ -122,7 +123,7 @@ func (s *server) auth(next http.Handler) http.Handler {
 }
 
 func queryTokenPath(p string) bool {
-	return p == "/api/events" || p == "/api/term" || p == "/api/vault/file" || (strings.HasPrefix(p, "/api/items/") && strings.Contains(p, "/attachments/")) ||
+	return p == "/api/events" || p == "/api/term" || p == "/api/term/shell" || p == "/api/vault/file" || (strings.HasPrefix(p, "/api/items/") && strings.Contains(p, "/attachments/")) ||
 		strings.HasPrefix(p, "/api/osrs/icon/")
 }
 

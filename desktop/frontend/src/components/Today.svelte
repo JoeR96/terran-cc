@@ -150,7 +150,7 @@
     {#if plan}<div class="plate pad native"><Training /></div>{/if}
   {/if}
   <button class="plate link" onclick={() => onpage('projects')}><span>Projects and OSRS</span><span class="dim">Open</span></button>
-  <button class="plate link" onclick={() => onpage('claude')}><span>Ask Claude</span><span class="dim">Open</span></button>
+  <button class="plate link" onclick={() => onpage('claude')}><span>Claude and terminal</span><span class="dim">Open</span></button>
 </div>
 
 <style>
